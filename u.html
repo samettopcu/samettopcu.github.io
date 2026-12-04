@@ -313,6 +313,30 @@
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
   body.viewing .toast { top: max(76px, calc(env(safe-area-inset-top) + 60px)); background: var(--sun); color: var(--ink); }
 
+  .tbtn.ready { background: var(--sun); color: var(--ink); }
+  .banner {
+    margin-top: 14px; display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+    border-radius: 14px; background: var(--sun); color: var(--ink); font-size: 14px; font-weight: 600;
+  }
+  .spin {
+    width: 22px; height: 22px; border-radius: 50%; flex: none;
+    border: 3px solid rgba(14,26,92,.18); border-top-color: var(--blue); animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .thumb .ph { width: 100%; height: 100%; display: grid; place-items: center; }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 26px 2px 0; color: var(--mist); font-size: 13px; }
+  .linkbtn {
+    background: none; border: none; color: var(--sun); font: inherit; font-weight: 600;
+    cursor: pointer; padding: 10px 0; text-decoration: underline; text-underline-offset: 3px;
+  }
+  .logpanel { margin-top: 12px; }
+  .logpanel h3 { margin: 0 0 6px; font-size: 18px; }
+  .logpanel p { margin: 0 0 12px; font-size: 14px; color: var(--soft-ink); }
+  .logpanel pre {
+    margin: 0 0 14px; white-space: pre-wrap; word-break: break-word; font-size: 12px; line-height: 1.5;
+    background: var(--paper-2); border-radius: 10px; padding: 12px; max-height: 280px; overflow: auto;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
@@ -420,6 +444,10 @@
       <button id="leaveBtn" class="btn line sm">Odadan çık</button>
     </div>
     <div class="people"><div id="avatars" class="avatars"></div><span id="peopleText"></span></div>
+    <div id="reconnect" class="banner" role="status" hidden>
+      <span class="spin" aria-hidden="true"></span>
+      <span>Odayla bağlantı koptu, yeniden bağlanılıyor…</span>
+    </div>
 
     <div id="ticket" class="ticket">
       <div class="ticket-top">
@@ -462,6 +490,19 @@
     </div>
   </section>
 
+  <footer class="foot">
+    <span id="verLabel"></span>
+    <button id="logBtn" class="linkbtn" hidden></button>
+  </footer>
+  <div id="logPanel" class="panel logpanel" hidden>
+    <h3>Sorun kaydı</h3>
+    <p>Bir şey ters giderse bu kaydı kopyalayıp gönderin; neyin bozulduğunu gösterir.</p>
+    <pre id="logText"></pre>
+    <div class="actions">
+      <button id="logCopy" class="btn soft sm">Kaydı kopyala</button>
+      <button id="logClose" class="btn soft sm">Kapat</button>
+    </div>
+  </div>
 </main>
 
 <!-- ================= GÖRÜNTÜLEYİCİ ================= -->
@@ -559,11 +600,39 @@
     return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' ve ' + parts[parts.length - 1] : (parts[0] || '');
   }
 
-  const PEER_PREFIX = 'ortakgaleri-oda-v1-';
+  // Sürüm: odadaki herkesin sayfası aynı sürüm olmalı. Eski sürümler bu odaları hiç bulamaz.
+  const APP_VERSION = window.__APP_VERSION_TEST || '3';
+  const PEER_PREFIX = 'ortakgaleri-oda-v3-';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // karışan harfler (0/O, 1/I) yok
   const CHUNK_MAX = 64 * 1024;
   const BUFFER_LIMIT = 1024 * 1024;
   const peerOpts = () => Object.assign({}, window.PEER_OPTS || {});
+  const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const SESSION_KEY = 'galeri-oturum';
+
+  // Hata kaydı: bir sorun olursa sayfanın altındaki "Sorun kaydı" ile görülebilir
+  const LOG = [];
+  function logErr(where, err) {
+    const msg = !err ? 'bilinmeyen hata'
+      : err.type ? err.type + (err.message ? ' – ' + err.message : '')
+      : (err.message || String(err));
+    LOG.push(new Date().toLocaleTimeString('tr-TR') + '  ' + where + ': ' + msg);
+    if (LOG.length > 60) LOG.shift();
+    const b = $('logBtn');
+    if (b) { b.hidden = false; b.textContent = 'Sorun kaydı (' + LOG.length + ')'; }
+    if ($('logPanel') && !$('logPanel').hidden) $('logText').textContent = LOG.join('\n');
+  }
+  window.addEventListener('error', e => logErr('Sayfa', e.message || 'hata'));
+  window.addEventListener('unhandledrejection', e => logErr('Sayfa', e.reason || 'hata'));
+
+  // Sunucuyla bağlantı koparsa (ağ değişimi, ekran kilidi) biraz bekleyip yeniden bağlan
+  function autoReconnect(peer) {
+    peer.on('disconnected', () => {
+      setTimeout(() => {
+        if (!peer.destroyed && peer.disconnected) { try { peer.reconnect(); } catch (e) {} }
+      }, 1500);
+    });
+  }
 
   let toastTimer;
   function toast(msg) {
@@ -661,7 +730,7 @@
   /* =========================================================
      Başlangıç
      ========================================================= */
-  const Q = { peer: null, files: [], urls: new WeakMap(), shareUrl: '', devices: 0 };
+  const Q = { peer: null, files: [], urls: new WeakMap(), thumbs: new WeakMap(), shareUrl: '', devices: 0 };
   const S = {
     peer: null, myId: null, name: '', code: '', isHost: false, joined: false,
     hostConn: null,
@@ -670,6 +739,8 @@
     items: [],            // galerideki dosyaların bilgileri
     myFiles: new Map(),   // benim eklediklerim: id -> File
     blobs: new Map(),     // indirdiklerim: id -> Blob
+    saved: new Set(),     // cihaza kaydettiklerim
+    retries: 0, joinTimer: null, retryTimer: null,
     dl: new Map(),        // devam eden indirmeler
     urls: new Map(),      // id -> objectURL
     tiles: new Map(),     // id -> DOM
@@ -683,6 +754,16 @@
 
     initQuickSender();
     initRoom();
+
+    $('verLabel').textContent = 'Sürüm ' + APP_VERSION;
+    $('logBtn').onclick = () => { $('logText').textContent = LOG.join('\n'); $('logPanel').hidden = false; };
+    $('logClose').onclick = () => { $('logPanel').hidden = true; };
+    $('logCopy').onclick = async () => {
+      const text = 'Sürüm ' + APP_VERSION + '\n' + navigator.userAgent + '\n\n' + LOG.join('\n');
+      try { await navigator.clipboard.writeText(text); $('logCopy').textContent = 'Kopyalandı'; }
+      catch (e) { $('logCopy').textContent = 'Kopyalanamadı'; }
+      setTimeout(() => $('logCopy').textContent = 'Kaydı kopyala', 1600);
+    };
 
     $('vClose').onclick = closeViewer;
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.viewing) closeViewer(); });
@@ -700,6 +781,14 @@
       startQuickReceiver(params.get('id'));
     } else if (params.get('oda')) {
       setInviteMode(params.get('oda').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
+    } else {
+      // Sayfa yenilendiyse ya da telefon sekmeyi yeniden yüklediyse odaya geri dön
+      let sess = null;
+      try { sess = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch (e) {}
+      if (sess && sess.code && sess.name) {
+        $('nameInput').value = sess.name;
+        if (sess.host) createRoom(0, sess.code); else joinRoom(sess.code);
+      }
     }
   }
 
@@ -730,7 +819,7 @@
   function quickLeave() {
     if (Q.peer && !Q.peer.destroyed) Q.peer.destroy();
     Q.files.forEach(f => { const u = Q.urls.get(f); if (u) URL.revokeObjectURL(u); });
-    Object.assign(Q, { peer: null, files: [], urls: new WeakMap(), shareUrl: '', devices: 0 });
+    Object.assign(Q, { peer: null, files: [], urls: new WeakMap(), thumbs: new WeakMap(), shareUrl: '', devices: 0 });
     $('qticket').hidden = true;
     $('qdevices').innerHTML = '';
     $('qmsg').hidden = true;
@@ -751,7 +840,7 @@
       const url = Q.urls.get(f);
       const item = document.createElement('div');
       item.className = 'thumb';
-      item.appendChild(mediaEl(f.type, url, f.name, { poster: true }));
+      item.appendChild(quickThumbEl(f));
 
       const size = document.createElement('span');
       size.className = 'size';
@@ -796,6 +885,29 @@
     }
   }
 
+  // Seçilen dosyanın küçük önizlemesi (tam boy fotoğraflar yerine: telefon belleği dolmasın)
+  function quickThumbEl(f) {
+    const t = Q.thumbs.get(f);
+    if (t && t.thumb) {
+      const img = document.createElement('img');
+      img.src = t.thumb;
+      img.alt = f.name;
+      return img;
+    }
+    if ((t && !t.pending) || !isMedia(f.type)) return fileCard(f.name, false);
+    if (!t) {
+      Q.thumbs.set(f, { pending: true });
+      makeThumbQueued(f, f.type).then(r => {
+        Q.thumbs.set(f, r);
+        if (Q.files.includes(f)) renderQuick();
+      });
+    }
+    const ph = document.createElement('span');
+    ph.className = 'ph';
+    ph.innerHTML = '<span class="spin"></span>';
+    return ph;
+  }
+
   function createQuickPeer() {
     const peer = new Peer(peerOpts());
     Q.peer = peer;
@@ -819,14 +931,25 @@
       $('qdevices').prepend(row);
       quickStatus(n === 1 ? 'Bir telefon bağlandı' : `${n} telefon bağlandı`);
 
-      conn.on('open', () => {
+      // Alan telefon "gönder" deyince başla (ilk mesaj kaybolmasın)
+      let started = false;
+      conn.on('open', () => setRow(row, 0, 'Bağlandı'));
+      conn.on('data', d => {
+        if (started || typeof d !== 'string') return;
+        let m; try { m = JSON.parse(d); } catch (e) { return; }
+        if (m.t !== 'get') return;
+        started = true;
         quickSendAll(conn, row)
           .then(ok => { if (ok) quickStatus('Gönderildi. Başka telefon da okutabilir.', 'done'); })
-          .catch(() => setRow(row, null, 'Bağlantı koptu'));
+          .catch(e => { logErr('Hızlı gönder', e); setRow(row, null, 'Bağlantı koptu'); });
       });
+      conn.on('error', err => logErr('Hızlı gönder', err));
     });
-    peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
-    peer.on('error', err => quickStatus('Bağlantı hatası (' + err.type + '). Geri dönüp tekrar deneyin.', 'err'));
+    autoReconnect(peer);
+    peer.on('error', err => {
+      logErr('Hızlı gönder', err);
+      if (Q.peer === peer) quickStatus('Bağlantı hatası (' + err.type + '). Geri dönüp tekrar deneyin.', 'err');
+    });
   }
 
   function setRow(row, frac, text) {
@@ -885,18 +1008,26 @@
     const peer = new Peer(peerOpts());
     peer.on('open', () => {
       const conn = peer.connect(id, { serialization: 'raw', reliable: true });
-      conn.on('open', () => { $('rstatus').textContent = 'Bağlandı, dosya listesi bekleniyor'; });
+      let gotAny = false, askTimer = null;
+      conn.on('open', () => {
+        $('rstatus').textContent = 'Bağlandı, dosya listesi bekleniyor';
+        const ask = () => { if (!gotAny && conn.open) conn.send(JSON.stringify({ t: 'get' })); };
+        ask();
+        askTimer = setInterval(() => { if (gotAny || finished) { clearInterval(askTimer); return; } ask(); }, 2000);
+      });
       conn.on('data', d => {
+        gotAny = true;
         if (typeof d === 'string') { handle(JSON.parse(d)); return; }
         parts.push(d);
         got += byteLen(d);
         progress();
       });
       conn.on('close', () => {
-        if (!finished) fail('Bağlantı koptu', 'Gönderen telefonda sayfanın açık olduğundan emin olup tekrar deneyin.');
+        if (!finished) { logErr('Hızlı alma', 'bağlantı kapandı'); fail('Bağlantı koptu', 'Gönderen telefonda sayfanın açık olduğundan emin olup tekrar deneyin.'); }
       });
     });
     peer.on('error', err => {
+      logErr('Hızlı alma', err);
       if (err.type === 'peer-unavailable') fail('Gönderen sayfa kapalı', 'Dosyayı seçen telefonda sayfa açık olmalı. Açıksa QR kodu yeniden okutun.');
       else fail('Bağlanılamadı', 'Hata: ' + err.type + '. İnternet bağlantınızı kontrol edip tekrar deneyin.');
     });
@@ -965,17 +1096,36 @@
       const st = el.querySelector('.rstate');
       st.textContent = 'İndirildi';
       st.classList.add('ok');
-      el.querySelector('.rmedia').appendChild(mediaEl(f.type, url, f.name, { controls: true }));
-
       const acts = el.querySelector('.actions');
       const a = document.createElement('a');
       a.className = 'btn';
       a.href = url;
       a.download = f.name;
+      a.target = '_blank';   // iPhone'da bu sayfa kapanmasın
+      a.rel = 'noopener';
       a.innerHTML = ICON.down + '<span>İndir</span>';
       acts.appendChild(a);
       const sb = shareButton(blob, f.name, f.type, 'btn soft');
       if (sb) acts.appendChild(sb);
+
+      // Fotoğraflar küçültülerek gösterilir: çok sayıda büyük fotoğraf telefonu çökertmesin
+      const media = el.querySelector('.rmedia');
+      if (isImage(f.type)) {
+        makeThumbQueued(blob, f.type, 720).then(t => {
+          if (t.thumb) {
+            const img = document.createElement('img');
+            img.src = t.thumb;
+            img.alt = f.name;
+            media.appendChild(img);
+          } else media.appendChild(fileCard(f.name, false));
+        });
+      } else if (isVideo(f.type)) {
+        const v = mediaEl(f.type, url, f.name, { controls: true });
+        v.preload = 'metadata';
+        media.appendChild(v);
+      } else {
+        media.appendChild(fileCard(f.name, false));
+      }
     }
   }
 
@@ -1067,7 +1217,8 @@
     $('homeMsg').hidden = !msg;
   }
 
-  function createRoom(attempt = 0) {
+  // fixedCode: sayfa yenilenince aynı odayı aynı kodla yeniden kurmak için
+  function createRoom(attempt = 0, fixedCode = null) {
     homeError('');
     if (attempt === 0) {
       const n = getName();
@@ -1075,21 +1226,29 @@
       S.name = n;
     }
     S.isHost = true;
-    S.code = genCode();
+    S.code = fixedCode || genCode();
     busy(true, 'create');
 
     const peer = new Peer(PEER_PREFIX + S.code, peerOpts());
     S.peer = peer;
     peer.on('open', id => {
+      if (S.peer !== peer) return;
       S.myId = id;
       S.joined = true;
       S.memberList = [{ id, name: S.name }];
       enterRoom();
+      if (fixedCode) toast('Oda yeniden açıldı. Önceki dosyalarını yeniden eklemen gerekiyor.');
     });
     peer.on('connection', onConnection);
-    peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
+    autoReconnect(peer);
     peer.on('error', err => {
-      if (err.type === 'unavailable-id' && attempt < 3) { peer.destroy(); createRoom(attempt + 1); return; }
+      if (S.peer !== peer) return;
+      if (err.type === 'unavailable-id' && !S.joined) {
+        peer.destroy();
+        // Sayfa yenilendiyse eski bağlantının sunucudan düşmesini bekleyip aynı kodu yeniden dene
+        if (fixedCode && attempt < 6) { setTimeout(() => { if (S.peer === peer) createRoom(attempt + 1, fixedCode); }, 2000); return; }
+        if (attempt < 9) { createRoom(attempt + 1); return; }
+      }
       handlePeerError(err);
     });
   }
@@ -1108,29 +1267,111 @@
     const peer = new Peer(peerOpts());
     S.peer = peer;
     peer.on('open', id => {
+      if (S.peer !== peer) return;
       S.myId = id;
-      const conn = peer.connect(PEER_PREFIX + code, {
-        // 'binary': büyük mesajları (önizlemeler) parçalara bölerek gönderir; 'json' 16 KB'ı geçince hata verir
-        serialization: 'binary', reliable: true, metadata: { kind: 'room', name: S.name }
-      });
-      S.hostConn = conn;
-      conn.on('data', onHostMsg);
-      conn.on('error', err => console.warn('Oda bağlantısında hata:', err && err.type));
-      conn.on('close', () => { if (S.joined && S.peer === peer) leave('Oda kapandı. Odayı kuran kişi sayfadan ayrıldı.'); });
-      setTimeout(() => {
-        if (!S.joined && S.peer === peer) { leave(); homeError('Odaya bağlanılamadı. Kodu kontrol edip tekrar deneyin.'); }
-      }, 15000);
+      if (!S.hostConn) connectHost();
     });
     peer.on('connection', onConnection);
-    peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
-    peer.on('error', handlePeerError);
+    autoReconnect(peer);
+    peer.on('error', err => { if (S.peer === peer) handlePeerError(err); });
+  }
+
+  // Üye: oda sahibine bağlanır (ilk katılış ve bağlantı kopunca yeniden bağlanma)
+  function connectHost() {
+    const peer = S.peer;
+    if (!peer || peer.destroyed || peer.disconnected) {
+      // Sunucuyla bağlantı yoksa biraz sonra tekrar dene
+      clearTimeout(S.retryTimer);
+      S.retryTimer = setTimeout(() => { if (S.peer && !S.hostConn) connectHost(); }, 3000);
+      return;
+    }
+    const conn = peer.connect(PEER_PREFIX + S.code, {
+      // 'binary': büyük mesajları (önizlemeler) parçalara bölerek gönderir; 'json' 16 KB'ı geçince hata verir
+      serialization: 'binary', reliable: true, metadata: { kind: 'room', name: S.name, v: APP_VERSION }
+    });
+    S.hostConn = conn;
+    // Bağlantı açılınca "merhaba" gönder; karşılama gelene kadar birkaç kez tekrarla
+    // (bağlantı açılır açılmaz gönderilen ilk mesaj bazen kaybolabiliyor)
+    let welcomed = false, helloTimer = null, tries = 0;
+    conn.on('open', () => {
+      const hello = () => { if (S.hostConn === conn && conn.open && !welcomed) conn.send({ t: 'hello' }); };
+      hello();
+      helloTimer = setInterval(() => {
+        if (S.hostConn !== conn || welcomed) { clearInterval(helloTimer); return; }
+        if (++tries > 5) {
+          clearInterval(helloTimer);
+          logErr('Oda bağlantısı', 'oda sahibinden cevap gelmedi, yeniden bağlanılıyor');
+          hostLost(conn);
+          conn.close();
+          return;
+        }
+        hello();
+      }, 2000);
+    });
+    // Nabız: birkaç saniyede bir "buradayım" gönder; oda sahibinden uzun süre ses gelmezse bağlantı ölmüştür
+    let lastSeen = Date.now(), beat = null;
+    const startBeat = () => {
+      beat = setInterval(() => {
+        if (S.hostConn !== conn) { clearInterval(beat); return; }
+        if (conn.open) conn.send({ t: 'ping' });
+        if (Date.now() - lastSeen > 15000) {
+          clearInterval(beat);
+          logErr('Oda bağlantısı', 'oda sahibinden 15 sn ses gelmedi, yeniden bağlanılıyor');
+          hostLost(conn);
+          conn.close();
+        }
+      }, 4000);
+    };
+    conn.on('data', m => {
+      if (S.hostConn !== conn) return;
+      lastSeen = Date.now();
+      if (m && m.t === 'pong') return;
+      if (m && m.t === 'welcome') {
+        if (welcomed) return;   // tekrar gelen karşılamayı yok say
+        welcomed = true;
+        clearInterval(helloTimer);
+        startBeat();
+      }
+      onHostMsg(m);
+    });
+    conn.on('error', err => logErr('Oda bağlantısı', err));
+    conn.on('close', () => hostLost(conn));
+    clearTimeout(S.joinTimer);
+    S.joinTimer = setTimeout(() => { if (S.hostConn === conn && !conn.open) { hostLost(conn); conn.close(); } }, 15000);
+  }
+
+  // Oda sahibiyle bağlantı koptu: odaya hiç girilmediyse vazgeç, girildiyse bir süre yeniden dene
+  function hostLost(conn) {
+    if (!S.peer || S.hostConn !== conn) return;
+    S.hostConn = null;
+    clearTimeout(S.joinTimer);
+    if (!S.joined) {
+      leave();
+      homeError('Odaya bağlanılamadı. Kodu kontrol edin; odayı kuran telefonda sayfa açık olmalı.');
+      return;
+    }
+    S.retries += 1;
+    if (S.retries > 20) { leave('Odayla bağlantı kurulamadı. Odayı kuran kişi sayfadan çıkmış olabilir.'); return; }
+    $('reconnect').hidden = false;
+    clearTimeout(S.retryTimer);
+    S.retryTimer = setTimeout(() => { if (S.peer && !S.hostConn) connectHost(); }, 3000);
   }
 
   function handlePeerError(err) {
+    logErr('Bağlantı', err);
     if (err.type === 'peer-unavailable') {
       const m = /peer\s+(\S+)/i.exec(err.message || '');
-      if (!S.joined) { leave(); homeError('Bu kodla açık bir oda bulunamadı.'); return; }
-      failDownloadsFrom(m ? m[1] : null);
+      const pid = m ? m[1] : null;
+      if (!S.isHost && pid === PEER_PREFIX + S.code) {
+        if (!S.joined) {
+          leave();
+          homeError('Bu kodla açık bir oda bulunamadı. Kodu kontrol edin; odayı kuran telefonda sayfa açık olmalı. İki telefonda da sayfayı yenileyip tekrar deneyin.');
+        } else if (S.hostConn) {
+          hostLost(S.hostConn);
+        }
+        return;
+      }
+      failDownloadsFrom(pid);
       return;
     }
     if (!S.joined) {
@@ -1138,7 +1379,17 @@
       homeError('Bağlantı kurulamadı (' + err.type + '). İnternet bağlantınızı kontrol edin.');
       return;
     }
+    if (['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(err.type)) {
+      toast('İnternet bağlantısı koptu, yeniden deneniyor');
+      return;
+    }
     toast('Bağlantı sorunu (' + err.type + ')');
+  }
+
+  // Odadaki herkese (oda sahibiysen) ya da oda sahibine (üyeysen) mesaj
+  function sendToRoom(msg) {
+    if (S.isHost) broadcast(msg);
+    else if (S.hostConn && S.hostConn.open) S.hostConn.send(msg);
   }
 
   let leaveArmed = false;
@@ -1152,7 +1403,8 @@
     }
     leaveArmed = false;
     if (S.isHost) broadcast({ t: 'closed' });
-    setTimeout(() => leave(), S.isHost ? 150 : 0);
+    else if (S.hostConn && S.hostConn.open) S.hostConn.send({ t: 'bye' });
+    setTimeout(() => leave(), 200);
   }
 
   function leave(msg) {
@@ -1160,14 +1412,20 @@
     S.joined = false;
     S.peer = null;
     if (peer && !peer.destroyed) peer.destroy();
+    clearTimeout(S.joinTimer);
+    clearTimeout(S.retryTimer);
     S.urls.forEach(u => URL.revokeObjectURL(u));
-    S.dl.forEach(st => clearTimeout(st.timer));
+    S.dl.forEach(st => { clearTimeout(st.timer); clearInterval(st.ask); });
+    S.members.forEach(m => clearTimeout(m.leaveTimer));
     Object.assign(S, {
       myId: null, isHost: false, hostConn: null, members: new Map(), memberList: [], items: [],
-      myFiles: new Map(), blobs: new Map(), dl: new Map(), urls: new Map(), tiles: new Map()
+      myFiles: new Map(), blobs: new Map(), saved: new Set(), dl: new Map(), urls: new Map(), tiles: new Map(),
+      retries: 0, joinTimer: null, retryTimer: null
     });
+    try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
     closeViewer();
     $('grid').innerHTML = '';
+    $('reconnect').hidden = true;
     showScreen('home');
     $('leaveBtn').textContent = 'Odadan çık';
     busy(false);
@@ -1175,8 +1433,24 @@
     if (location.search) history.replaceState(null, '', location.pathname);
   }
 
+  // Oda sahibi: uzun süre ses gelmeyen üyenin bağlantısını kapat (kapanınca 20 sn bekleme süresi başlar)
+  let memberWatch = null;
+  function watchMembers() {
+    clearInterval(memberWatch);
+    memberWatch = setInterval(() => {
+      if (!S.isHost || !S.joined) { clearInterval(memberWatch); return; }
+      S.members.forEach(m => {
+        if (m.conn && Date.now() - (m.lastSeen || 0) > 30000) {
+          logErr('Üye bağlantısı', m.name + ' 30 sn sessiz kaldı');
+          m.conn.close();
+        }
+      });
+    }, 5000);
+  }
+
   function enterRoom() {
     busy(false);
+    if (S.isHost) watchMembers();
     setInviteMode(null);
     showScreen('room');
     $('codeText').textContent = S.code;
@@ -1190,6 +1464,8 @@
     renderPeople();
     renderGrid();
     keepAwake();
+    // Sayfa yenilenirse odaya geri dönebilmek için
+    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ code: S.code, name: S.name, host: S.isHost })); } catch (e) {}
     if (location.search) history.replaceState(null, '', location.pathname);
   }
 
@@ -1205,26 +1481,63 @@
   function onConnection(conn) {
     const meta = conn.metadata || {};
     if (meta.kind === 'file') {
-      conn.on('open', () => serveFile(conn, String(meta.id || '')));
+      // İndiren "gönder" deyince başla (ilk mesaj kaybolmasın)
+      let started = false;
+      conn.on('data', d => {
+        if (started || typeof d !== 'string') return;
+        let m; try { m = JSON.parse(d); } catch (e) { return; }
+        if (m.t !== 'get') return;
+        started = true;
+        serveFile(conn, String(meta.id || ''));
+      });
+      conn.on('error', err => logErr('Dosya gönderimi', err));
       return;
     }
     if (meta.kind === 'room' && S.isHost) {
+      if (meta.v !== APP_VERSION) {
+        // Farklı sürümdeki sayfa: anlaşamazlar, kişiye sayfayı yenilemesini söyle
+        // Bu uyarı da kaybolabilir: her mesaja aynı cevabı ver, birkaç saniye sonra kapat
+        const tell = () => { if (conn.open) conn.send({ t: 'version', v: APP_VERSION }); };
+        conn.on('open', () => { tell(); setTimeout(() => conn.close(), 6000); });
+        conn.on('data', tell);
+        return;
+      }
       conn.on('open', () => {
         const name = String(meta.name || 'Misafir').slice(0, 20);
-        S.members.set(conn.peer, { id: conn.peer, name, conn });
+        const old = S.members.get(conn.peer);
+        if (old) clearTimeout(old.leaveTimer);
+        S.members.set(conn.peer, { id: conn.peer, name, conn, leaveTimer: null, lastSeen: Date.now() });
         updateMemberList();
-        conn.send({ t: 'welcome', members: S.memberList, items: S.items });
+        conn.send(welcomeMsg());
         broadcast({ t: 'members', members: S.memberList }, conn.peer);
         renderPeople();
-        toast(name + ' odaya katıldı');
+        if (!old) toast(name + ' odaya katıldı');
       });
-      conn.on('data', m => onMemberMsg(conn.peer, m));
-      // Kişi yalnızca bağlantısı gerçekten kapanınca odadan çıkmış sayılır
-      conn.on('close', () => memberLeft(conn.peer));
-      conn.on('error', err => console.warn('Oda bağlantısında hata:', err && err.type));
+      conn.on('data', m => {
+        const mem = S.members.get(conn.peer);
+        if (!mem || mem.conn !== conn) return;
+        mem.lastSeen = Date.now();
+        if (m && m.t === 'ping') { conn.send({ t: 'pong' }); return; }
+        onMemberMsg(conn.peer, m);
+      });
+      // Kısa kopmalarda (ekran kilidi, ağ değişimi) kişiyi hemen çıkarma; 20 sn içinde dönerse kalır
+      conn.on('close', () => {
+        const mem = S.members.get(conn.peer);
+        if (!mem || mem.conn !== conn) return;
+        mem.conn = null;
+        mem.leaveTimer = setTimeout(() => {
+          const m2 = S.members.get(conn.peer);
+          if (m2 && !m2.conn) memberLeft(conn.peer);
+        }, 20000);
+      });
+      conn.on('error', err => logErr('Üye bağlantısı', err));
       return;
     }
     conn.close();
+  }
+
+  function welcomeMsg() {
+    return { t: 'welcome', v: APP_VERSION, members: S.memberList, items: S.items };
   }
 
   function updateMemberList() {
@@ -1233,7 +1546,10 @@
   }
 
   function broadcast(msg, exceptId) {
-    S.members.forEach(m => { if (m.id !== exceptId && m.conn.open) m.conn.send(msg); });
+    S.members.forEach(m => {
+      if (m.id === exceptId || !m.conn || !m.conn.open) return;
+      try { m.conn.send(msg); } catch (e) { logErr('Gönderim', e); }
+    });
   }
 
   function cleanItem(raw, owner, ownerName) {
@@ -1250,12 +1566,19 @@
     };
   }
 
+  // Galeride zaten olanları tekrar ekleme (yeniden bağlanmada aynı dosya iki kez gelmesin)
+  function newOnly(items) {
+    const have = new Set(S.items.map(i => i.id));
+    return items.filter(i => i && !have.has(i.id));
+  }
+
   // Oda sahibi: üyelerden gelen mesajlar
   function onMemberMsg(from, m) {
     const mem = S.members.get(from);
     if (!mem || !m || typeof m !== 'object') return;
     if (m.t === 'add' && Array.isArray(m.items)) {
-      const items = m.items.map(r => cleanItem(r, from, mem.name)).filter(Boolean);
+      const items = newOnly(m.items.map(r => cleanItem(r, from, mem.name)));
+      if (!items.length) return;
       S.items.push(...items);
       broadcast({ t: 'add', items }, from);
       renderGrid();
@@ -1266,11 +1589,14 @@
       removeItems(ids);
       broadcast({ t: 'remove', ids }, from);
     }
+    if (m.t === 'bye') memberLeft(from);
+    if (m.t === 'hello' && mem.conn && mem.conn.open) mem.conn.send(welcomeMsg());
   }
 
   function memberLeft(id) {
     const mem = S.members.get(id);
     if (!mem) return;
+    clearTimeout(mem.leaveTimer);
     S.members.delete(id);
     const ids = S.items.filter(i => i.owner === id).map(i => i.id);
     removeItems(ids);
@@ -1281,15 +1607,37 @@
     toast(mem.name + ' odadan ayrıldı');
   }
 
+  function versionMsg(v) {
+    return `Odayı kuran telefonda sayfanın farklı bir sürümü açık (oda: sürüm ${v || 'eski'}, sen: sürüm ${APP_VERSION}). ` +
+      'İki telefonda da sayfayı yenileyip tekrar deneyin.';
+  }
+
   // Üye: oda sahibinden gelen mesajlar
   function onHostMsg(m) {
     if (!m || typeof m !== 'object') return;
+    if (m.t === 'version') { leave(versionMsg(m.v)); return; }
     if (m.t === 'welcome') {
+      if (m.v !== APP_VERSION) { leave(versionMsg(m.v)); return; }
+      const first = !S.joined;
       S.joined = true;
+      S.retries = 0;
+      clearTimeout(S.joinTimer);
+      $('reconnect').hidden = true;
       S.memberList = Array.isArray(m.members) ? m.members : [];
-      S.items = (m.items || []).map(r => cleanItem(r, r.owner, r.ownerName)).filter(Boolean);
-      enterRoom();
-      toast('Odaya katıldın');
+      // Kendi dosyalarım bende kalır; oda sahibinden gelen listeyle birleştirilir
+      const mine = S.items.filter(i => i.owner === S.myId && S.myFiles.has(i.id));
+      const fromHost = (m.items || []).map(r => cleanItem(r, r.owner, r.ownerName))
+        .filter(i => i && i.owner !== S.myId);
+      S.items = fromHost.concat(mine);
+      if (first) {
+        enterRoom();
+        toast('Odaya katıldın');
+      } else {
+        renderPeople();
+        renderGrid();
+        toast('Odaya yeniden bağlandın');
+        if (mine.length) S.hostConn.send({ t: 'add', items: mine });
+      }
     }
     if (m.t === 'members') {
       const before = new Map(S.memberList.map(p => [p.id, p.name]));
@@ -1300,7 +1648,8 @@
       renderPeople();
     }
     if (m.t === 'add') {
-      const items = (m.items || []).map(r => cleanItem(r, r.owner, r.ownerName)).filter(Boolean);
+      const items = newOnly((m.items || []).map(r => cleanItem(r, r.owner, r.ownerName)));
+      if (!items.length) return;
       S.items.push(...items);
       renderGrid();
       announceAdd(items);
@@ -1315,27 +1664,30 @@
 
   /* ---------- Dosya ekleme / kaldırma ---------- */
   async function addFiles(list) {
-    for (const f of [...list]) {
+    const files = [...list];
+    for (let k = 0; k < files.length; k++) {
+      const f = files[k];
       if (!S.joined) return;
+      if (files.length > 1) toast(`Hazırlanıyor ${k + 1}/${files.length}`);
       const id = uid();
       S.myFiles.set(id, f);
-      const t = isMedia(f.type) ? await makeThumb(f) : { thumb: null, dur: null };
+      const t = isMedia(f.type) ? await makeThumbQueued(f, f.type) : { thumb: null, dur: null };
+      if (!S.joined || !S.myFiles.has(id)) return;
       const item = {
         id, name: f.name, type: safeType(f.type), size: f.size, dur: t.dur, thumb: t.thumb,
         owner: S.myId, ownerName: S.name
       };
       S.items.push(item);
       renderGrid();
-      if (S.isHost) broadcast({ t: 'add', items: [item] });
-      else if (S.hostConn && S.hostConn.open) S.hostConn.send({ t: 'add', items: [item] });
+      sendToRoom({ t: 'add', items: [item] });
     }
+    if (files.length > 1) toast(`${countLabel(files.map(f => ({ type: f.type })))} eklendi`);
   }
 
   function removeMine(id) {
     S.myFiles.delete(id);
     removeItems([id]);
-    if (S.isHost) broadcast({ t: 'remove', ids: [id] });
-    else if (S.hostConn && S.hostConn.open) S.hostConn.send({ t: 'remove', ids: [id] });
+    sendToRoom({ t: 'remove', ids: [id] });
   }
 
   function removeItems(ids) {
@@ -1343,7 +1695,7 @@
     S.items = S.items.filter(i => !ids.includes(i.id));
     ids.forEach(id => {
       const st = S.dl.get(id);
-      if (st) { S.dl.delete(id); clearTimeout(st.timer); if (st.conn) st.conn.close(); }
+      if (st) { S.dl.delete(id); clearTimeout(st.timer); clearInterval(st.ask); if (st.conn) st.conn.close(); }
       if (S.viewing === id) closeViewer();
     });
     renderGrid();
@@ -1357,39 +1709,61 @@
     });
   }
 
-  // Galeride görünecek küçük önizleme (tam dosya, indirilince gelir)
-  async function makeThumb(file) {
-    const MAX = 360;
-    const url = URL.createObjectURL(file);
-    let dur = null;
+  // Önizlemeler sırayla hazırlanır: aynı anda birçok büyük fotoğrafı açmak telefonun belleğini doldurur
+  let thumbChain = Promise.resolve();
+  function makeThumbQueued(src, type, max) {
+    const p = thumbChain.then(() => makeThumb(src, type, max));
+    thumbChain = p.catch(() => {});
+    return p;
+  }
+
+  // Küçük önizleme (JPEG, data URL). Tam dosya ancak indirilince gelir.
+  async function makeThumb(src, type, max = 360) {
+    if (!isMedia(type)) return { thumb: null, dur: null };
+    const url = URL.createObjectURL(src);
+    let dur = null, holder = null;
     try {
-      let src, w, h;
-      if (isVideo(file.type)) {
+      let el, w, h;
+      if (isVideo(type)) {
         const v = document.createElement('video');
-        v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
-        await once(v, 'loadeddata', 8000);
+        v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
+        // iPhone videoyu sayfada değilken yüklemiyor: görünmez şekilde sayfaya eklenir
+        v.style.cssText = 'position:fixed;left:-10px;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+        document.body.appendChild(v);
+        holder = v;
+        v.src = url;
+        v.load();
+        await once(v, 'loadedmetadata', 6000);
         dur = isFinite(v.duration) ? v.duration : null;
+        if (v.readyState < 2) await once(v, 'loadeddata', 5000);
         v.currentTime = Math.min(0.5, (v.duration || 1) / 3);
-        await once(v, 'seeked', 5000);
-        src = v; w = v.videoWidth; h = v.videoHeight;
+        await once(v, 'seeked', 4000);
+        el = v; w = v.videoWidth; h = v.videoHeight;
       } else {
         const img = new Image();
+        holder = img;
         img.src = url;
-        await once(img, 'load', 10000);
-        src = img; w = img.naturalWidth; h = img.naturalHeight;
+        await once(img, 'load', 15000);
+        el = img; w = img.naturalWidth; h = img.naturalHeight;
       }
       if (!w || !h) throw new Error('size');
-      const s = Math.min(1, MAX / Math.max(w, h));
+      const s = Math.min(1, max / Math.max(w, h));
       const c = document.createElement('canvas');
       c.width = Math.round(w * s); c.height = Math.round(h * s);
       const ctx = c.getContext('2d');
       ctx.fillStyle = '#fff'; // saydam PNG'ler siyah görünmesin
       ctx.fillRect(0, 0, c.width, c.height);
-      ctx.drawImage(src, 0, 0, c.width, c.height);
-      return { thumb: c.toDataURL('image/jpeg', 0.72), dur };
+      ctx.drawImage(el, 0, 0, c.width, c.height);
+      const thumb = c.toDataURL('image/jpeg', 0.72);
+      c.width = c.height = 0;
+      return { thumb, dur };
     } catch (e) {
       return { thumb: null, dur };
     } finally {
+      if (holder) {
+        if (holder.tagName === 'VIDEO') { holder.removeAttribute('src'); holder.load(); holder.remove(); }
+        else holder.removeAttribute('src');
+      }
       URL.revokeObjectURL(url);
     }
   }
@@ -1403,14 +1777,15 @@
       conn.send(JSON.stringify({ t: 'meta', size: f.size }));
       await streamFile(conn, f);
       conn.send(JSON.stringify({ t: 'end' }));
-    } catch (e) {}
+    } catch (e) { logErr('Dosya gönderimi', e); }
   }
 
   // İndiren: dosyayı sahibinden ister
   function startDownload(id) {
     const item = S.items.find(i => i.id === id);
     if (!item || S.blobs.has(id) || S.dl.has(id) || !S.peer) return;
-    const st = { got: 0, parts: [], owner: item.owner, conn: null, timer: null };
+    if (S.peer.disconnected) { toast('İnternet bağlantısı yok, biraz sonra tekrar deneyin'); return; }
+    const st = { got: 0, parts: [], owner: item.owner, conn: null, timer: null, ask: null, started: false };
     S.dl.set(id, st);
     updateTile(id);
     updateViewer();
@@ -1423,8 +1798,19 @@
     };
     arm();
 
+    // Açılınca "gönder" iste; veri gelmeye başlayana kadar tekrarla
+    conn.on('open', () => {
+      const ask = () => { if (S.dl.get(id) === st && !st.started && conn.open) conn.send(JSON.stringify({ t: 'get' })); };
+      ask();
+      st.ask = setInterval(() => {
+        if (S.dl.get(id) !== st || st.started) { clearInterval(st.ask); return; }
+        ask();
+      }, 2000);
+    });
+
     conn.on('data', d => {
       if (S.dl.get(id) !== st) return;
+      if (!st.started) { st.started = true; clearInterval(st.ask); }
       arm();
       if (typeof d === 'string') {
         let m; try { m = JSON.parse(d); } catch (e) { return; }
@@ -1436,7 +1822,7 @@
           conn.close();
           updateTile(id);
           updateViewer();
-          saveItem(id);
+          saveItem(id, true);
         }
         return;
       }
@@ -1445,13 +1831,14 @@
       scheduleProgress(id);
     });
     conn.on('close', () => { if (S.dl.get(id) === st) dlFail(id, 'Bağlantı koptu, tekrar deneyin'); });
-    conn.on('error', () => { if (S.dl.get(id) === st) dlFail(id, 'İndirme başarısız oldu'); });
+    conn.on('error', err => { logErr('İndirme', err); if (S.dl.get(id) === st) dlFail(id, 'İndirme başarısız oldu'); });
   }
 
   function dlFail(id, msg) {
     const st = S.dl.get(id);
     if (!st) return;
     clearTimeout(st.timer);
+    clearInterval(st.ask);
     S.dl.delete(id);
     if (st.conn) st.conn.close();
     updateTile(id);
@@ -1460,7 +1847,7 @@
   }
 
   function failDownloadsFrom(peerId) {
-    S.dl.forEach((st, id) => { if (!peerId || st.owner === peerId) dlFail(id, 'Dosya sahibi odadan ayrılmış'); });
+    S.dl.forEach((st, id) => { if (!peerId || st.owner === peerId) dlFail(id, 'Dosya sahibine ulaşılamadı'); });
   }
 
   const pending = new Set();
@@ -1483,16 +1870,23 @@
     return u;
   }
 
-  function saveItem(id) {
+  // Cihaza kaydet. auto: indirme bitince kendiliğinden çağrıldı.
+  function saveItem(id, auto) {
     const item = S.items.find(i => i.id === id);
     const url = fileUrl(id);
     if (!item || !url) return;
+    // iPhone'da dokunmadan başlayan kaydetme sayfadan çıkarabilir: kullanıcı kendisi dokunsun
+    if (auto && IS_IOS) { toast(item.name + ' hazır. Kaydetmek için dokun.'); return; }
     const a = document.createElement('a');
     a.href = url;
     a.download = item.name;
+    a.target = '_blank';   // en kötü ihtimalle yeni sekmede açılsın, oda sayfası kapanmasın
+    a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();
     a.remove();
+    S.saved.add(id);
+    updateTile(id);
     toast(item.name + ' indirildi');
   }
 
@@ -1607,9 +2001,10 @@
       btn.setAttribute('aria-label', 'İndiriliyor');
       btn.disabled = true;
     } else if (S.blobs.has(id)) {
-      btn.className = 'tbtn saved';
-      btn.innerHTML = ICON.check;
-      btn.setAttribute('aria-label', item.name + ' tekrar kaydet');
+      const done = S.saved.has(id);
+      btn.className = done ? 'tbtn saved' : 'tbtn ready';
+      btn.innerHTML = done ? ICON.check : ICON.down;
+      btn.setAttribute('aria-label', item.name + (done ? ' tekrar kaydet' : ' cihaza kaydet'));
       btn.disabled = false;
     } else {
       btn.className = 'tbtn';
