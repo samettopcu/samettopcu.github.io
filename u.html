@@ -2,198 +2,1678 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>QR ile Resim Paylaş</title>
-<!-- PeerJS: iki cihaz arasında doğrudan (WebRTC) dosya aktarımı -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2B3FE0">
+<title>QR ile Paylaş ve Ortak Galeri</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<!-- PeerJS: cihazlar arasında doğrudan (WebRTC) bağlantı -->
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <!-- QR kod üretici -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
+  :root {
+    --blue: #2B3FE0;
+    --ink: #0E1A5C;
+    --paper: #FFFFFF;
+    --paper-2: #F1F3FF;
+    --line: #DCE1FB;
+    --mist: #BCC5FB;
+    --sun: #FFD23F;
+    --soft-ink: #6A74A8;
+    --shadow: 0 28px 50px -18px rgba(6, 12, 64, .6);
+    --font: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
   * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
   body {
-    margin: 0; min-height: 100vh;
-    display: flex; align-items: center; justify-content: center;
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background: #f2f4f7; color: #1d2433; padding: 20px;
+    margin: 0; min-height: 100vh; background: var(--blue); color: var(--paper);
+    font-family: var(--font); font-size: 16px; line-height: 1.45;
+    padding: max(28px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
   }
-  .card {
-    background: #fff; width: 100%; max-width: 420px;
-    border-radius: 16px; padding: 28px 24px;
-    box-shadow: 0 6px 24px rgba(0,0,0,.08); text-align: center;
-  }
-  h1 { font-size: 22px; margin: 0 0 20px; }
-  .btn {
-    display: inline-block; background: #2563eb; color: #fff;
-    padding: 14px 26px; border-radius: 10px; font-size: 16px;
-    font-weight: 600; cursor: pointer; text-decoration: none; border: none;
-  }
-  .btn:active { transform: scale(.97); }
-  img.preview { max-width: 100%; max-height: 260px; border-radius: 10px; margin-top: 18px; }
-  #qr { display: flex; justify-content: center; margin-top: 20px; }
-  #qr img, #qr canvas { padding: 10px; background: #fff; border: 1px solid #e3e6ec; border-radius: 10px; }
-  .status { margin-top: 16px; font-size: 14px; color: #5b6477; min-height: 20px; }
-  .warn {
-    margin-top: 16px; font-size: 13px; text-align: left;
-    background: #fff7e6; border: 1px solid #f5d38a; color: #7a5400;
-    padding: 10px 12px; border-radius: 8px;
-  }
-  .link { font-size: 12px; word-break: break-all; color: #8a92a6; margin-top: 8px; }
+  main { max-width: 560px; margin: 0 auto; }
   [hidden] { display: none !important; }
+  button, input { font-family: inherit; }
+  :focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; border-radius: 8px; }
+  svg { display: block; flex: none; }
+
+  h1 {
+    font-size: clamp(40px, 12vw, 60px); line-height: .96; font-weight: 800;
+    letter-spacing: -0.035em; margin: 0 0 14px; font-variation-settings: "opsz" 96;
+  }
+  .screen-title {
+    font-size: clamp(34px, 10vw, 46px); line-height: 1; font-weight: 800;
+    letter-spacing: -0.03em; margin: 22px 0 18px; font-variation-settings: "opsz" 96;
+  }
+  .lead { margin: 0; color: var(--mist); font-size: 17px; max-width: 36ch; }
+
+  /* ---------- Yüzeyler ve butonlar ---------- */
+  .panel {
+    background: var(--paper); color: var(--ink); border-radius: 22px;
+    box-shadow: var(--shadow); padding: 20px;
+  }
+  .panel.over { background: var(--paper-2); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 50px; padding: 0 22px; border-radius: 999px; border: none; cursor: pointer;
+    font-size: 16px; font-weight: 600; text-decoration: none; white-space: nowrap;
+    background: var(--blue); color: var(--paper); transition: transform .12s, opacity .15s;
+  }
+  .btn:active { transform: scale(.96); }
+  .btn:disabled { opacity: .55; cursor: default; transform: none; }
+  .btn.soft { background: var(--paper-2); color: var(--blue); }
+  .btn.sun { background: var(--sun); color: var(--ink); }
+  .btn.line { background: transparent; color: var(--paper); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.45); }
+  .btn.sm { min-height: 40px; padding: 0 16px; font-size: 14px; }
+  .btn.wide { width: 100%; }
+  .btn.big { min-height: 56px; font-size: 17px; }
+
+  /* ---------- Giriş: iki blok ---------- */
+  .block { margin-top: 18px; }
+  .block.first { margin-top: 28px; }
+  .bhead { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .bicon {
+    width: 40px; height: 40px; border-radius: 12px; background: var(--paper-2); color: var(--blue);
+    display: grid; place-items: center; flex: none;
+  }
+  .block h2 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+  .bdesc { margin: 0 0 18px; color: var(--soft-ink); font-size: 15px; }
+  .hint { margin: 10px 0 0; color: var(--soft-ink); font-size: 13px; text-align: center; }
+
+  .field { display: block; }
+  .field span { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .input {
+    width: 100%; height: 54px; border-radius: 14px; border: 1.5px solid var(--line);
+    padding: 0 16px; font-size: 17px; color: var(--ink); background: var(--paper);
+  }
+  .input:focus { border-color: var(--blue); outline: none; box-shadow: 0 0 0 3px rgba(43,63,224,.18); }
+  #createBtn { margin-top: 14px; }
+  .or {
+    display: flex; align-items: center; gap: 12px; margin: 20px 0 14px;
+    color: var(--soft-ink); font-size: 14px;
+  }
+  .or::before, .or::after { content: ""; flex: 1; height: 1.5px; background: var(--line); }
+  .join { display: flex; gap: 8px; }
+  .join .input {
+    flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: .22em;
+    font-weight: 800; font-size: 20px; text-align: center;
+  }
+  .join .input::placeholder { letter-spacing: .02em; font-weight: 500; font-size: 17px; text-transform: none; }
+  .err { margin: 14px 0 0; color: #C2302A; font-size: 14px; font-weight: 500; }
+  .note {
+    margin-top: 16px; padding: 12px 14px; border-radius: 14px; font-size: 14px;
+    background: rgba(255, 210, 63, .14); border: 1.5px solid var(--sun); color: var(--paper);
+  }
+  .note b { color: var(--sun); }
+
+  /* ---------- Üst çubuk ---------- */
+  .roombar { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px; border: none; cursor: pointer;
+    background: rgba(255,255,255,.14); color: var(--paper); border-radius: 999px;
+    padding: 0 16px; min-height: 42px; font-size: 15px;
+  }
+  .chip b { letter-spacing: .14em; font-weight: 800; }
+  .people { display: flex; align-items: center; gap: 12px; margin: 16px 0 0; color: var(--mist); font-size: 14px; }
+  .avatars { display: flex; }
+  .av {
+    width: 32px; height: 32px; border-radius: 50%; margin-left: -8px; border: 2.5px solid var(--blue);
+    display: grid; place-items: center; font-size: 13px; font-weight: 800; color: var(--ink);
+  }
+  .av:first-child { margin-left: 0; }
+
+  /* ---------- Bilet (QR) ---------- */
+  .ticket {
+    margin-top: 18px; background: var(--paper); color: var(--ink); border-radius: 22px;
+    box-shadow: var(--shadow); overflow: hidden;
+  }
+  .ticket.reveal { animation: print .75s cubic-bezier(.2, .8, .2, 1) backwards; }
+  @keyframes print {
+    from { clip-path: inset(0 0 100% 0 round 22px); transform: translateY(-14px); }
+    to   { clip-path: inset(0 0 0 0 round 22px); transform: none; }
+  }
+  .ticket-top { padding: 24px 20px 22px; text-align: center; }
+  .code-big {
+    font-size: clamp(46px, 15vw, 68px); font-weight: 800; line-height: 1; letter-spacing: .1em;
+    margin: 0 0 18px; padding-left: .1em; font-variation-settings: "opsz" 96;
+  }
+  .qr { display: flex; justify-content: center; }
+  .qr img, .qr canvas { width: min(210px, 58vw) !important; height: auto !important; image-rendering: pixelated; }
+  .ticket-top p { margin: 14px 0 0; font-size: 17px; font-weight: 600; }
+  .tear { position: relative; height: 0; border-top: 2px dashed var(--line); margin: 0 18px; }
+  .tear::before, .tear::after {
+    content: ""; position: absolute; top: -13px; width: 24px; height: 24px; border-radius: 50%;
+    background: var(--blue);
+  }
+  .tear::before { left: -30px; }
+  .tear::after { right: -30px; }
+  .ticket-bottom { padding: 16px 20px 18px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .fine { margin: 12px 0 0; font-size: 13px; color: var(--soft-ink); }
+
+  .live { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; margin-bottom: 14px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sun); flex: none; position: relative; }
+  .dot::after {
+    content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--sun);
+    animation: ping 1.6s ease-out infinite;
+  }
+  .dot.done { background: #19B36B; }
+  .dot.err { background: #E0413A; }
+  .dot.done::after, .dot.err::after { display: none; }
+  @keyframes ping { from { transform: scale(.6); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+  .device { margin: -2px 0 14px; font-size: 14px; }
+  .device .top { display: flex; justify-content: space-between; gap: 10px; }
+  .device .state { color: #4A5590; font-variant-numeric: tabular-nums; }
+  .device .track { margin-top: 7px; }
+
+  /* ---------- Hızlı gönder: seçilen dosyalar ---------- */
+  .sheet { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .thumb { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--paper-2); }
+  .thumb > img, .thumb > video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb .size {
+    position: absolute; left: 6px; bottom: 6px; padding: 1px 7px; border-radius: 99px;
+    background: rgba(14, 26, 92, .72); color: #fff; font-size: 11px; font-weight: 500;
+  }
+  .thumb .rm {
+    position: absolute; right: 5px; top: 5px; width: 28px; height: 28px; border-radius: 50%;
+    border: none; padding: 0; cursor: pointer; background: rgba(255,255,255,.92); color: var(--ink);
+    display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0,0,0,.15);
+  }
+  .thumb .filecard { padding-bottom: 14px; }
+  .add-tile {
+    aspect-ratio: 1; border-radius: 8px; border: 1.5px dashed #A8B3EE; background: transparent;
+    color: var(--blue); cursor: pointer; display: grid; place-content: center; justify-items: center;
+    gap: 4px; font-size: 13px; font-weight: 600;
+  }
+  .summary { margin: 14px 2px 0; font-size: 14px; color: #4A5590; }
+
+  /* Fotoğraf/video olmayan dosyalar için kart */
+  .filecard {
+    width: 100%; height: 100%; display: grid; place-content: center; justify-items: center; gap: 6px;
+    color: var(--blue); background: var(--paper-2);
+  }
+  .filecard .ext {
+    font-size: 13px; font-weight: 800; letter-spacing: .06em; color: var(--ink);
+    max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .filecard .fname {
+    font-size: 11px; color: var(--soft-ink); max-width: 86%; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; text-align: center; justify-self: center;
+  }
+
+  /* ---------- Ortak galeri ---------- */
+  .gallery { margin-top: 18px; padding: 20px 16px; }
+  .ghead { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 16px; }
+  .ghead h2 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+  .ghead span { color: var(--soft-ink); font-size: 14px; }
+  .gempty { text-align: center; padding: 26px 10px 18px; }
+  .gempty svg { margin: 0 auto 14px; }
+  .gempty p { margin: 0 auto; max-width: 24ch; font-size: 17px; font-weight: 500; }
+  .gempty small { display: block; margin: 8px auto 0; max-width: 32ch; color: var(--soft-ink); font-size: 14px; }
+
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px 10px; }
+  @media (min-width: 520px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+  .tile { margin: 0; min-width: 0; }
+  .tthumb {
+    position: relative; display: block; width: 100%; aspect-ratio: 1; border: none; padding: 0;
+    border-radius: 12px; overflow: hidden; background: var(--paper-2); cursor: pointer; color: var(--soft-ink);
+  }
+  .tthumb > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .badge {
+    position: absolute; left: 7px; top: 7px; display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px 3px 7px; border-radius: 99px; background: rgba(14,26,92,.75);
+    color: #fff; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .overlay {
+    position: absolute; inset: 0; background: rgba(14,26,92,.62); color: #fff;
+    display: grid; place-content: center; justify-items: center; gap: 8px;
+    font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums;
+  }
+  .overlay .track { width: 64%; height: 6px; background: rgba(255,255,255,.25); }
+  .overlay .track > div { background: var(--sun); }
+  figcaption { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .tinfo { flex: 1; min-width: 0; }
+  .tname, .tmeta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tname { font-size: 14px; font-weight: 600; }
+  .tmeta { font-size: 12px; color: var(--soft-ink); }
+  .tbtn {
+    width: 40px; height: 40px; border-radius: 50%; border: none; cursor: pointer; flex: none;
+    background: var(--blue); color: #fff; display: grid; place-items: center;
+  }
+  .tbtn.saved { background: #DDF4E8; color: #12864F; }
+  .tbtn.mine { background: var(--paper-2); color: var(--soft-ink); }
+  .tbtn:disabled { opacity: .5; cursor: default; }
+
+  .track { height: 8px; background: var(--paper-2); border-radius: 99px; overflow: hidden; }
+  .track > div { height: 100%; width: 0; background: var(--blue); border-radius: 99px; transition: width .2s linear; }
+
+  .dock { position: sticky; bottom: max(14px, env(safe-area-inset-bottom)); margin-top: 18px; z-index: 5; }
+  .dock .btn { min-height: 58px; font-size: 17px; box-shadow: 0 14px 30px -10px rgba(6,12,64,.7); }
+
+  /* ---------- Hızlı alma ekranı ---------- */
+  .meter { margin: 30px 0 22px; }
+  .pct {
+    font-size: clamp(72px, 24vw, 112px); font-weight: 800; line-height: .9;
+    letter-spacing: -0.05em; font-variant-numeric: tabular-nums; font-variation-settings: "opsz" 96;
+  }
+  .meter .track { height: 12px; background: rgba(255,255,255,.18); margin-top: 16px; }
+  .meter .track > div { background: var(--sun); }
+  .meter .meta { margin-top: 10px; color: var(--mist); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .rlist { padding: 6px 20px; }
+  .ritem { padding: 18px 0; border-top: 1px solid var(--line); }
+  .ritem:first-child { border-top: none; }
+  .rhead { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  .rname { font-weight: 600; word-break: break-all; }
+  .rsize { color: var(--soft-ink); font-size: 14px; white-space: nowrap; }
+  .rstate { font-size: 14px; color: var(--soft-ink); margin: 2px 0 12px; }
+  .rstate.ok { color: #129A5B; font-weight: 500; }
+  .rmedia > img, .rmedia > video {
+    display: block; width: 100%; max-height: 360px; object-fit: contain;
+    border-radius: 12px; margin-bottom: 12px; background: var(--paper-2);
+  }
+  .rmedia > video { background: #000; }
+  .rmedia > .filecard { height: 110px; border-radius: 12px; margin-bottom: 12px; }
+
+  /* ---------- Büyük görüntüleyici ---------- */
+  .viewer {
+    position: fixed; inset: 0; z-index: 50; background: #080E34;
+    display: flex; flex-direction: column;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  }
+  .vtop { display: flex; justify-content: flex-end; }
+  .vclose {
+    width: 44px; height: 44px; border-radius: 50%; border: none; cursor: pointer;
+    background: rgba(255,255,255,.14); color: #fff; display: grid; place-items: center;
+  }
+  .vmedia { flex: 1; min-height: 0; display: grid; place-items: center; position: relative; margin: 10px 0 16px; }
+  .vmedia > img, .vmedia > video { max-width: 100%; max-height: 100%; border-radius: 12px; object-fit: contain; display: block; }
+  .vmedia > .filecard { width: min(240px, 64vw); height: min(240px, 64vw); border-radius: 24px; }
+  .vmedia > .filecard svg { width: 64px; height: 64px; }
+  .vmedia > .filecard .ext { font-size: 20px; }
+  .vhint {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+    background: rgba(14,26,92,.85); color: #fff; padding: 6px 14px; border-radius: 99px; font-size: 13px; white-space: nowrap;
+  }
+  .vbar { max-width: 560px; width: 100%; margin: 0 auto; }
+  .vname { font-weight: 600; font-size: 17px; word-break: break-all; }
+  .vmeta { color: var(--mist); font-size: 14px; margin-bottom: 14px; }
+  .vbar .track { background: rgba(255,255,255,.18); margin-bottom: 14px; }
+  .vbar .track > div { background: var(--sun); }
+
+  /* ---------- Bildirim ---------- */
+  .toast {
+    position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); z-index: 60;
+    transform: translate(-50%, -16px); opacity: 0; pointer-events: none;
+    background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 999px;
+    font-size: 14px; font-weight: 500; max-width: calc(100vw - 32px); text-align: center;
+    box-shadow: 0 12px 30px -10px rgba(0,0,0,.5); transition: opacity .2s, transform .2s;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  body.viewing .toast { top: max(76px, calc(env(safe-area-inset-top) + 60px)); background: var(--sun); color: var(--ink); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
 </style>
 </head>
 <body>
-<div class="card">
+<main>
 
-  <!-- GÖNDEREN (resmi yükleyen) ekranı -->
-  <div id="sender">
-    <h1>📷 QR ile Resim Paylaş</h1>
-    <label class="btn" for="fileInput">Resim Yükle</label>
-    <input type="file" id="fileInput" accept="image/*" hidden>
-    <div><img id="preview" class="preview" hidden alt="Önizleme"></div>
-    <div id="qr"></div>
-    <div id="link" class="link"></div>
-    <div id="status" class="status"></div>
-    <div id="fileWarn" class="warn" hidden>
-      ⚠️ Bu sayfayı bilgisayarda doğrudan dosya olarak açtınız. Diğer telefon bu adrese ulaşamaz.
-      Sayfayı internette yayınlayın (ör. GitHub Pages veya Netlify Drop) ve oradan açın.
+  <!-- ================= GİRİŞ ================= -->
+  <section id="home">
+    <h1>Telefondan telefona, QR ile</h1>
+    <p class="lead">Fotoğraf, video ya da herhangi bir dosya. Tek seferlik gönderim için hızlı gönderi, bir grup için ortak odayı kullanın.</p>
+
+    <!-- Blok 1: Hızlı gönder -->
+    <div id="quickBlock" class="panel block first">
+      <div class="bhead">
+        <span class="bicon"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2v2h-2zM18 14h2v2h-2z" fill="currentColor"/></svg></span>
+        <h2>Hızlı gönder</h2>
+      </div>
+      <p class="bdesc">Dosyayı seçin, QR kod çıksın. Diğer telefon okutup indirsin.</p>
+      <label class="btn sun wide big" for="quickInput" tabindex="0" id="quickPick">Dosya seç</label>
+      <input type="file" id="quickInput" multiple hidden>
+      <p class="hint">Bilgisayardaysanız dosyaları bu kutuya sürükleyebilirsiniz</p>
     </div>
-  </div>
 
-  <!-- ALAN (QR'ı okutan) ekranı -->
-  <div id="receiver" hidden>
-    <h1>📥 Resim Alınıyor</h1>
-    <div id="rstatus" class="status">Gönderen cihaza bağlanılıyor...</div>
-    <div><img id="rimg" class="preview" hidden alt="Gelen resim"></div>
-    <div style="margin-top:18px"><a id="download" class="btn" hidden>Resmi İndir</a></div>
-    <div id="iosHint" class="status" hidden>İndirme çalışmazsa resme basılı tutup "Fotoğraflara Kaydet"i seçin.</div>
-  </div>
+    <!-- Blok 2: Ortak oda -->
+    <div class="panel block">
+      <div class="bhead">
+        <span class="bicon"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="17" cy="9" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16.5 14.2c2.4.2 4 1.8 4.5 4.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+        <h2>Ortak oda</h2>
+      </div>
+      <p class="bdesc">Oda kurun ya da kodla katılın. Herkes dosya atar, isteyen istediğini indirir.</p>
+      <label class="field">
+        <span>Adın</span>
+        <input id="nameInput" class="input" maxlength="20" placeholder="Örn. Ayşe" autocomplete="nickname">
+      </label>
+      <button id="createBtn" class="btn sun wide big">Oda kur</button>
+      <div class="or">ya da bir odaya katıl</div>
+      <form id="joinForm" class="join" autocomplete="off">
+        <input id="codeInput" class="input" maxlength="6" placeholder="Oda kodu" aria-label="Oda kodu"
+               autocapitalize="characters" spellcheck="false">
+        <button id="joinBtn" class="btn" type="submit">Katıl</button>
+      </form>
+      <p id="homeMsg" class="err" role="alert" hidden></p>
+    </div>
 
+    <div id="fileWarn" class="note" hidden>
+      <b>Bu sayfa bilgisayardan dosya olarak açıldı.</b> Diğer telefonlar bu adrese ulaşamaz.
+      Sayfayı Netlify Drop veya GitHub Pages ile internette yayınlayıp oradan açın.
+    </div>
+  </section>
+
+  <!-- ================= HIZLI GÖNDER ================= -->
+  <section id="quick" hidden>
+    <div class="roombar">
+      <button id="quickBack" class="btn line sm">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Geri
+      </button>
+    </div>
+    <h2 class="screen-title">Hızlı gönder</h2>
+
+    <div id="quickPanel" class="panel">
+      <div id="qsheet" class="sheet"></div>
+      <p id="qsummary" class="summary"></p>
+      <input type="file" id="quickInputMore" multiple hidden>
+    </div>
+
+    <div id="qticket" class="ticket" hidden>
+      <div class="ticket-top">
+        <div id="qqr" class="qr" role="img" aria-label="İndirme QR kodu"></div>
+        <p>Diğer telefonun kamerasıyla okutun</p>
+      </div>
+      <div class="tear" aria-hidden="true"></div>
+      <div class="ticket-bottom">
+        <div class="live"><span id="qdot" class="dot"></span><span id="qstatus" aria-live="polite">Telefon bekleniyor</span></div>
+        <div id="qdevices"></div>
+        <div class="actions">
+          <button id="qcopy" class="btn soft sm">Linki kopyala</button>
+          <button id="qshare" class="btn soft sm" hidden>Linki paylaş</button>
+        </div>
+        <p class="fine">Aktarım bitene kadar bu sayfayı açık tutun.</p>
+      </div>
+    </div>
+    <p id="qmsg" class="note" hidden></p>
+  </section>
+
+  <!-- ================= HIZLI ALMA ================= -->
+  <section id="qrecv" hidden>
+    <h1 id="rtitle">Dosyalar geliyor</h1>
+    <p id="rstatus" class="lead" aria-live="polite">Gönderen telefona bağlanılıyor</p>
+    <div class="meter">
+      <div id="rpct" class="pct">%0</div>
+      <div class="track"><div id="rbar"></div></div>
+      <div id="rinfo" class="meta">&nbsp;</div>
+    </div>
+    <div id="rlist" class="panel rlist" hidden></div>
+    <div class="actions" style="margin-top:16px"><button id="retry" class="btn sun" hidden>Tekrar dene</button></div>
+  </section>
+
+  <!-- ================= ORTAK ODA ================= -->
+  <section id="room" hidden>
+    <div class="roombar">
+      <button id="codeChip" class="chip" aria-controls="ticket" aria-expanded="true">Oda <b id="codeText"></b></button>
+      <button id="leaveBtn" class="btn line sm">Odadan çık</button>
+    </div>
+    <div class="people"><div id="avatars" class="avatars"></div><span id="peopleText"></span></div>
+
+    <div id="ticket" class="ticket">
+      <div class="ticket-top">
+        <div id="codeBig" class="code-big"></div>
+        <div id="qr" class="qr" role="img" aria-label="Odaya katılma QR kodu"></div>
+        <p>Katılmak için QR kodu okutun ya da kodu girin</p>
+      </div>
+      <div class="tear" aria-hidden="true"></div>
+      <div class="ticket-bottom">
+        <div class="actions">
+          <button id="copyBtn" class="btn soft sm">Linki kopyala</button>
+          <button id="shareBtn" class="btn soft sm" hidden>Linki paylaş</button>
+          <button id="hideTicket" class="btn soft sm">Gizle</button>
+        </div>
+        <p id="ticketFine" class="fine"></p>
+      </div>
+    </div>
+
+    <div id="gallery" class="panel gallery">
+      <div class="ghead"><h2>Galeri</h2><span id="gcount"></span></div>
+      <div id="gempty" class="gempty">
+        <svg width="76" height="64" viewBox="0 0 76 64" fill="none" aria-hidden="true">
+          <rect x="14" y="2" width="56" height="44" rx="7" transform="rotate(6 14 2)" fill="#DCE1FB"/>
+          <rect x="4" y="12" width="56" height="44" rx="7" fill="#2B3FE0"/>
+          <circle cx="20" cy="27" r="5" fill="#FFD23F"/>
+          <path d="M10 50 L26 36 L36 44 L44 38 L56 50 Z" fill="#fff" opacity=".9"/>
+        </svg>
+        <p>Galeri boş. İlk dosyayı sen ekle.</p>
+        <small>Fotoğraf, video ya da herhangi bir dosya olabilir. Eklediğini odadaki herkes görür.</small>
+      </div>
+      <div id="grid" class="grid"></div>
+    </div>
+
+    <div class="dock">
+      <label for="fileInput" class="btn sun wide" tabindex="0" id="addBtn">
+        <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 4v14M4 11h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        Dosya ekle
+      </label>
+      <input type="file" id="fileInput" multiple hidden>
+    </div>
+  </section>
+
+</main>
+
+<!-- ================= GÖRÜNTÜLEYİCİ ================= -->
+<div id="viewer" class="viewer" role="dialog" aria-modal="true" aria-labelledby="vName" hidden>
+  <div class="vtop">
+    <button id="vClose" class="vclose" aria-label="Kapat">
+      <svg width="16" height="16" viewBox="0 0 14 14"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <div id="vMedia" class="vmedia"></div>
+  <div class="vbar">
+    <div id="vName" class="vname"></div>
+    <div id="vMeta" class="vmeta"></div>
+    <div id="vTrack" class="track" hidden><div></div></div>
+    <div id="vActions" class="actions"></div>
+  </div>
 </div>
 
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
 <script>
-  const params   = new URLSearchParams(location.search);
-  const targetId = params.get('id');
+  /* =========================================================
+     Yardımcılar
+     ========================================================= */
+  const $ = id => document.getElementById(id);
+  const fmt = b =>
+    b < 1024 ? b + ' B' :
+    b < 1048576 ? Math.round(b / 1024) + ' KB' :
+    b < 1073741824 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' :
+    (b / 1073741824).toFixed(2).replace('.', ',') + ' GB';
+  const fmtDur = s => {
+    if (!s || !isFinite(s)) return '';
+    s = Math.round(s);
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  };
+  const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  const isVideo = type => (type || '').startsWith('video/');
+  const isImage = type => (type || '').startsWith('image/');
+  const isMedia = type => isVideo(type) || isImage(type);
+  const extOf = name => {
+    const m = /\.([^.\s]{1,6})$/.exec(name || '');
+    return m ? m[1].toUpperCase() : 'DOSYA';
+  };
+  const safeType = t => /^[\w.+-]+\/[\w.+-]+$/.test(t || '') ? t : 'application/octet-stream';
+  const byteLen = d => d.byteLength !== undefined ? d.byteLength : (d.size || 0);
 
-  if (targetId) {
-    startReceiver(targetId);
+  const ICON = {
+    down: '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v10M4.5 7.5L9 12l4.5-4.5M3 15.5h12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    check: '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 9.5l3.5 3.5 7.5-8" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    trash: '<svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 5h12M7 5V3h4v2M5 5l.8 10h6.4L13 5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    x: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    plus: '<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 4v14M4 11h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    play: '<svg width="8" height="10" viewBox="0 0 9 10" aria-hidden="true"><path d="M1 1l7 4-7 4z" fill="#fff"/></svg>',
+    doc: '<svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.8h8l4.2 4.2V20a1.2 1.2 0 0 1-1.2 1.2H6A1.2 1.2 0 0 1 4.8 20V4A1.2 1.2 0 0 1 6 2.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 2.8V7h4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>'
+  };
+
+  // Fotoğraf/video olmayan dosya için kart (uzantıyla)
+  function fileCard(name, withName) {
+    const d = document.createElement('div');
+    d.className = 'filecard';
+    d.innerHTML = ICON.doc + '<span class="ext"></span>' + (withName ? '<span class="fname"></span>' : '');
+    d.querySelector('.ext').textContent = extOf(name);
+    if (withName) d.querySelector('.fname').textContent = name;
+    return d;
+  }
+
+  // Dosya türüne göre önizleme öğesi
+  function mediaEl(type, url, name, opts = {}) {
+    if (isVideo(type)) {
+      const v = document.createElement('video');
+      v.src = opts.poster ? url + '#t=0.1' : url;
+      v.setAttribute('playsinline', '');
+      if (opts.controls) v.controls = true;
+      else { v.muted = true; v.preload = 'metadata'; }
+      return v;
+    }
+    if (isImage(type)) {
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = name;
+      img.onerror = () => img.replaceWith(fileCard(name, opts.withName)); // ör. tarayıcı HEIC açamazsa
+      return img;
+    }
+    return fileCard(name, opts.withName);
+  }
+
+  function countLabel(list) {
+    const v = list.filter(i => isVideo(i.type)).length;
+    const p = list.filter(i => isImage(i.type)).length;
+    const o = list.length - v - p;
+    const parts = [];
+    if (p) parts.push(p + ' fotoğraf');
+    if (v) parts.push(v + ' video');
+    if (o) parts.push(o + ' dosya');
+    return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' ve ' + parts[parts.length - 1] : (parts[0] || '');
+  }
+
+  const PEER_PREFIX = 'ortakgaleri-oda-v1-';
+  const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // karışan harfler (0/O, 1/I) yok
+  const CHUNK_MAX = 64 * 1024;
+  const BUFFER_LIMIT = 1024 * 1024;
+  const peerOpts = () => Object.assign({}, window.PEER_OPTS || {});
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+  }
+
+  function showScreen(name) {
+    ['home', 'quick', 'qrecv', 'room'].forEach(s => { $(s).hidden = s !== name; });
+    window.scrollTo(0, 0);
+  }
+
+  function makeQR(el, text) {
+    el.innerHTML = '';
+    new QRCode(el, {
+      text, width: 400, height: 400,
+      colorDark: '#0E1A5C', colorLight: '#FFFFFF', correctLevel: QRCode.CorrectLevel.M
+    });
+  }
+
+  function reveal(el) {
+    el.classList.remove('reveal');
+    void el.offsetWidth;
+    el.classList.add('reveal');
+  }
+
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) {}
+  }
+
+  function enableDrop(el, onFiles) {
+    ['dragenter', 'dragover'].forEach(ev => el.addEventListener(ev, e => { e.preventDefault(); el.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(ev => el.addEventListener(ev, e => { e.preventDefault(); el.classList.remove('over'); }));
+    el.addEventListener('drop', e => { if (e.dataTransfer.files.length) onFiles(e.dataTransfer.files); });
+  }
+
+  function labelKeys(label, input) {
+    label.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+    });
+  }
+
+  async function copyText(btn, text) {
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Kopyalandı'; }
+    catch (e) { btn.textContent = 'Kopyalanamadı'; }
+    setTimeout(() => btn.textContent = 'Linki kopyala', 1600);
+  }
+
+  /* =========================================================
+     Dosyayı parça parça gönderme (iki mod da kullanır)
+     ========================================================= */
+  function waitDrain(dc) {
+    return new Promise(resolve => {
+      const done = () => { dc.removeEventListener('bufferedamountlow', done); clearTimeout(t); resolve(); };
+      dc.addEventListener('bufferedamountlow', done);
+      const t = setTimeout(done, 250);
+    });
+  }
+
+  async function streamFile(conn, file, onBytes) {
+    const dc = conn.dataChannel;
+    dc.bufferedAmountLowThreshold = 256 * 1024;
+    const sctp = conn.peerConnection && conn.peerConnection.sctp;
+    const chunk = sctp && sctp.maxMessageSize ? Math.min(CHUNK_MAX, sctp.maxMessageSize) : 16 * 1024;
+    for (let off = 0; off < file.size; off += chunk) {
+      while (dc.bufferedAmount > BUFFER_LIMIT) {
+        if (!conn.open) throw new Error('closed');
+        await waitDrain(dc);
+      }
+      if (!conn.open) throw new Error('closed');
+      const buf = await file.slice(off, off + chunk).arrayBuffer();
+      conn.send(buf);
+      if (onBytes) onBytes(buf.byteLength);
+    }
+  }
+
+  // Telefonlarda paylaşım menüsü ("Fotoğraflara kaydet", "Dosyalara kaydet" vb.)
+  function shareButton(blobOrFile, name, type, cls) {
+    try {
+      const file = blobOrFile instanceof File ? blobOrFile : new File([blobOrFile], name, { type });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        const b = document.createElement('button');
+        b.className = cls;
+        b.textContent = isMedia(type) ? 'Galeriye kaydet' : 'Paylaş';
+        b.onclick = () => navigator.share({ files: [file] }).catch(() => {});
+        return b;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  /* =========================================================
+     Başlangıç
+     ========================================================= */
+  const Q = { peer: null, files: [], urls: new WeakMap(), shareUrl: '', devices: 0 };
+  const S = {
+    peer: null, myId: null, name: '', code: '', isHost: false, joined: false,
+    hostConn: null,
+    members: new Map(),   // yalnız oda sahibinde: peerId -> {id, name, conn}
+    memberList: [],       // herkeste: [{id, name}]
+    items: [],            // galerideki dosyaların bilgileri
+    myFiles: new Map(),   // benim eklediklerim: id -> File
+    blobs: new Map(),     // indirdiklerim: id -> Blob
+    dl: new Map(),        // devam eden indirmeler
+    urls: new Map(),      // id -> objectURL
+    tiles: new Map(),     // id -> DOM
+    viewing: null, viewerMode: null
+  };
+
+  if (typeof Peer === 'undefined' || typeof QRCode === 'undefined') {
+    document.querySelector('main').innerHTML =
+      '<h1>Sayfa yüklenemedi</h1><p class="lead">Gerekli dosyalar indirilemedi. İnternet bağlantınızı kontrol edip sayfayı yenileyin.</p>';
   } else {
-    startSender();
+    init();
   }
 
-  /* ---------------- GÖNDEREN ---------------- */
-  function startSender() {
-    const fileInput = document.getElementById('fileInput');
-    const preview   = document.getElementById('preview');
-    const qrDiv     = document.getElementById('qr');
-    const linkDiv   = document.getElementById('link');
-    const status    = document.getElementById('status');
+  function init() {
+    if (location.protocol === 'file:') $('fileWarn').hidden = false;
+    try { $('nameInput').value = localStorage.getItem('galeri-ad') || ''; } catch (e) {}
 
-    let peer = null;
-    let currentFile = null;
+    initQuickSender();
+    initRoom();
 
-    if (location.protocol === 'file:') {
-      document.getElementById('fileWarn').hidden = false;
+    $('vClose').onclick = closeViewer;
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.viewing) closeViewer(); });
+    window.addEventListener('beforeunload', e => {
+      const busyRoom = S.joined && (S.isHost || S.myFiles.size);
+      const busyQuick = Q.peer && Q.files.length;
+      if (busyRoom || busyQuick) { e.preventDefault(); e.returnValue = ''; }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && (S.joined || Q.peer)) keepAwake();
+    });
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('id')) {
+      startQuickReceiver(params.get('id'));
+    } else if (params.get('oda')) {
+      $('codeInput').value = params.get('oda').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      joinRoom($('codeInput').value);
     }
+  }
 
-    fileInput.addEventListener('change', async () => {
-      const file = fileInput.files[0];
-      if (!file) return;
+  /* =========================================================
+     HIZLI GÖNDER: gönderen
+     ========================================================= */
+  function initQuickSender() {
+    $('quickInput').addEventListener('change', e => {
+      if (e.target.files.length) { showScreen('quick'); addQuickFiles(e.target.files); }
+      e.target.value = '';
+    });
+    $('quickInputMore').addEventListener('change', e => { addQuickFiles(e.target.files); e.target.value = ''; });
+    labelKeys($('quickPick'), $('quickInput'));
+    enableDrop($('quickBlock'), files => { showScreen('quick'); addQuickFiles(files); });
+    enableDrop($('quickPanel'), addQuickFiles);
 
-      currentFile = {
-        name: file.name,
-        type: file.type || 'image/jpeg',
-        data: await file.arrayBuffer()
+    $('quickBack').onclick = quickLeave;
+    $('qcopy').onclick = () => copyText($('qcopy'), Q.shareUrl);
+    $('qshare').onclick = () => navigator.share({ title: 'Dosya paylaşımı', url: Q.shareUrl }).catch(() => {});
+  }
+
+  function addQuickFiles(list) {
+    Q.files.push(...list);
+    renderQuick();
+    if (Q.files.length && !Q.peer) createQuickPeer();
+  }
+
+  function quickLeave() {
+    if (Q.peer && !Q.peer.destroyed) Q.peer.destroy();
+    Q.files.forEach(f => { const u = Q.urls.get(f); if (u) URL.revokeObjectURL(u); });
+    Object.assign(Q, { peer: null, files: [], urls: new WeakMap(), shareUrl: '', devices: 0 });
+    $('qticket').hidden = true;
+    $('qdevices').innerHTML = '';
+    $('qmsg').hidden = true;
+    showScreen('home');
+  }
+
+  function quickStatus(text, kind) {
+    $('qstatus').textContent = text;
+    $('qdot').className = 'dot' + (kind ? ' ' + kind : '');
+  }
+
+  function renderQuick() {
+    const sheet = $('qsheet');
+    sheet.innerHTML = '';
+
+    Q.files.forEach((f, i) => {
+      if (!Q.urls.has(f)) Q.urls.set(f, URL.createObjectURL(f));
+      const url = Q.urls.get(f);
+      const item = document.createElement('div');
+      item.className = 'thumb';
+      item.appendChild(mediaEl(f.type, url, f.name, { poster: true }));
+
+      const size = document.createElement('span');
+      size.className = 'size';
+      size.textContent = fmt(f.size);
+
+      const rm = document.createElement('button');
+      rm.className = 'rm';
+      rm.setAttribute('aria-label', f.name + ' dosyasını kaldır');
+      rm.innerHTML = ICON.x;
+      rm.onclick = () => {
+        URL.revokeObjectURL(url);
+        Q.urls.delete(f);
+        Q.files.splice(i, 1);
+        renderQuick();
       };
-
-      preview.src = URL.createObjectURL(file);
-      preview.hidden = false;
-
-      if (!peer) {
-        status.textContent = 'QR kod hazırlanıyor...';
-        createPeer();
-      } else {
-        // Aynı QR geçerli kalır, yeni bağlanan cihaz yeni resmi alır
-        status.textContent = 'Resim güncellendi. Aynı QR kodu okutabilirsiniz.';
-      }
+      item.append(size, rm);
+      sheet.appendChild(item);
     });
 
-    function createPeer() {
-      peer = new Peer();
+    const add = document.createElement('label');
+    add.className = 'add-tile';
+    add.htmlFor = 'quickInputMore';
+    add.tabIndex = 0;
+    add.innerHTML = ICON.plus + '<span>Ekle</span>';
+    labelKeys(add, $('quickInputMore'));
+    sheet.appendChild(add);
 
-      peer.on('open', id => {
-        const baseUrl = location.href.split(/[?#]/)[0];
-        const shareUrl = baseUrl + '?id=' + encodeURIComponent(id);
+    const total = Q.files.reduce((s, f) => s + f.size, 0);
+    $('qsummary').textContent = Q.files.length
+      ? `${countLabel(Q.files)}, toplam ${fmt(total)}`
+      : 'Göndermek için dosya ekleyin.';
+    if (total > 1024 * 1024 * 1024) {
+      $('qmsg').innerHTML = '<b>Toplam boyut 1 GB\'ı geçti.</b> Alan telefonun belleği yetmeyebilir; büyük dosyaları tek tek gönderin.';
+      $('qmsg').hidden = false;
+    } else {
+      $('qmsg').hidden = true;
+    }
 
-        qrDiv.innerHTML = '';
-        new QRCode(qrDiv, {
-          text: shareUrl,
-          width: 230,
-          height: 230,
-          correctLevel: QRCode.CorrectLevel.M
-        });
-        linkDiv.textContent = shareUrl;
-        status.textContent = 'Diğer telefonla QR kodu okutun. Bu sayfayı açık tutun.';
-      });
-
-      peer.on('connection', conn => {
-        conn.on('open', () => {
-          if (!currentFile) return;
-          status.textContent = 'Bir cihaz bağlandı, resim gönderiliyor...';
-          conn.send(currentFile);
-          setTimeout(() => { status.textContent = 'Resim gönderildi ✓ (başka cihazlar da okutabilir)'; }, 800);
-        });
-      });
-
-      peer.on('disconnected', () => peer.reconnect());
-      peer.on('error', err => {
-        status.textContent = 'Hata: ' + err.type + '. Sayfayı yenileyip tekrar deneyin.';
-      });
+    if (Q.peer && Q.peer.id) {
+      if (Q.files.length) quickStatus('Telefon bekleniyor');
+      else quickStatus('Göndermek için dosya ekleyin', 'err');
     }
   }
 
-  /* ---------------- ALAN ---------------- */
-  function startReceiver(id) {
-    document.getElementById('sender').hidden = true;
-    document.getElementById('receiver').hidden = false;
+  function createQuickPeer() {
+    const peer = new Peer(peerOpts());
+    Q.peer = peer;
+    peer.on('open', id => {
+      Q.shareUrl = location.href.split(/[?#]/)[0] + '?id=' + encodeURIComponent(id);
+      makeQR($('qqr'), Q.shareUrl);
+      $('qshare').hidden = !navigator.share;
+      $('qticket').hidden = false;
+      reveal($('qticket'));
+      if (Q.files.length) quickStatus('Telefon bekleniyor');
+      keepAwake();
+    });
 
-    const rstatus  = document.getElementById('rstatus');
-    const rimg     = document.getElementById('rimg');
-    const download = document.getElementById('download');
-    let received = false;
+    peer.on('connection', conn => {
+      const n = ++Q.devices;
+      const row = document.createElement('div');
+      row.className = 'device';
+      row.innerHTML =
+        `<div class="top"><span>Telefon ${n}</span><span class="state">Bağlanıyor</span></div>
+         <div class="track"><div></div></div>`;
+      $('qdevices').prepend(row);
+      quickStatus(n === 1 ? 'Bir telefon bağlandı' : `${n} telefon bağlandı`);
 
-    const peer = new Peer();
-
-    peer.on('open', () => {
-      const conn = peer.connect(id, { reliable: true });
-
-      conn.on('open', () => { rstatus.textContent = 'Bağlandı, resim indiriliyor...'; });
-
-      conn.on('data', msg => {
-        received = true;
-        const blob = new Blob([msg.data], { type: msg.type });
-        const url  = URL.createObjectURL(blob);
-
-        rimg.src = url;
-        rimg.hidden = false;
-        download.href = url;
-        download.download = msg.name || 'resim.jpg';
-        download.hidden = false;
-        document.getElementById('iosHint').hidden = !/iPhone|iPad|iPod/i.test(navigator.userAgent);
-        rstatus.textContent = 'Resim alındı ✓';
+      conn.on('open', () => {
+        quickSendAll(conn, row)
+          .then(ok => { if (ok) quickStatus('Gönderildi. Başka telefon da okutabilir.', 'done'); })
+          .catch(() => setRow(row, null, 'Bağlantı koptu'));
       });
     });
+    peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
+    peer.on('error', err => quickStatus('Bağlantı hatası (' + err.type + '). Geri dönüp tekrar deneyin.', 'err'));
+  }
 
+  function setRow(row, frac, text) {
+    if (frac !== null) row.querySelector('.track > div').style.width = (frac * 100).toFixed(1) + '%';
+    row.querySelector('.state').textContent = text;
+  }
+
+  async function quickSendAll(conn, row) {
+    const list = Q.files.slice(); // gönderim sırasında liste değişirse etkilenmesin
+    if (!list.length) {
+      conn.send(JSON.stringify({ t: 'empty' }));
+      setRow(row, 0, 'Gönderilecek dosya yok');
+      return false;
+    }
+    const total = list.reduce((s, f) => s + f.size, 0) || 1;
+    conn.send(JSON.stringify({
+      t: 'list', total,
+      files: list.map(f => ({ name: f.name, type: safeType(f.type), size: f.size }))
+    }));
+
+    let sent = 0, lastUi = 0;
+    for (let i = 0; i < list.length; i++) {
+      conn.send(JSON.stringify({ t: 'start', i }));
+      await streamFile(conn, list[i], n => {
+        sent += n;
+        const now = performance.now();
+        if (now - lastUi > 120) {
+          lastUi = now;
+          setRow(row, sent / total, `%${Math.floor(sent / total * 100)}  (${i + 1}/${list.length})`);
+        }
+      });
+      conn.send(JSON.stringify({ t: 'end', i }));
+    }
+    conn.send(JSON.stringify({ t: 'done' }));
+    setRow(row, 1, 'Gönderildi');
+    return true;
+  }
+
+  /* =========================================================
+     HIZLI GÖNDER: alan (QR'ı okutan telefon)
+     ========================================================= */
+  function startQuickReceiver(id) {
+    showScreen('qrecv');
+    $('retry').onclick = () => location.reload();
+
+    let list = null, parts = [], got = 0, t0 = 0, finished = false, items = [], uiPending = false;
+
+    const fail = (title, msg) => {
+      if (finished) return;
+      finished = true;
+      $('rtitle').textContent = title;
+      $('rstatus').textContent = msg;
+      $('retry').hidden = false;
+    };
+
+    const peer = new Peer(peerOpts());
+    peer.on('open', () => {
+      const conn = peer.connect(id, { serialization: 'raw', reliable: true });
+      conn.on('open', () => { $('rstatus').textContent = 'Bağlandı, dosya listesi bekleniyor'; });
+      conn.on('data', d => {
+        if (typeof d === 'string') { handle(JSON.parse(d)); return; }
+        parts.push(d);
+        got += byteLen(d);
+        progress();
+      });
+      conn.on('close', () => {
+        if (!finished) fail('Bağlantı koptu', 'Gönderen telefonda sayfanın açık olduğundan emin olup tekrar deneyin.');
+      });
+    });
     peer.on('error', err => {
-      if (err.type === 'peer-unavailable') {
-        rstatus.textContent = 'Gönderen sayfa kapalı. Resmi yükleyen telefonda sayfa açık olmalı.';
-      } else {
-        rstatus.textContent = 'Hata: ' + err.type;
-      }
+      if (err.type === 'peer-unavailable') fail('Gönderen sayfa kapalı', 'Dosyayı seçen telefonda sayfa açık olmalı. Açıksa QR kodu yeniden okutun.');
+      else fail('Bağlanılamadı', 'Hata: ' + err.type + '. İnternet bağlantınızı kontrol edip tekrar deneyin.');
     });
 
-    setTimeout(() => {
-      if (!received) rstatus.textContent += ' (Uzun sürüyorsa gönderen sayfanın açık olduğundan emin olun.)';
-    }, 15000);
+    function progress() {
+      if (uiPending) return;
+      uiPending = true;
+      requestAnimationFrame(() => {
+        uiPending = false;
+        if (!list) return;
+        const frac = Math.min(got / list.total, 1);
+        const secs = (performance.now() - t0) / 1000;
+        $('rpct').textContent = '%' + Math.floor(frac * 100);
+        $('rbar').style.width = (frac * 100).toFixed(1) + '%';
+        $('rinfo').textContent = `${fmt(got)} / ${fmt(list.total)}, saniyede ${fmt(secs > 0 ? got / secs : 0)}`;
+      });
+    }
+
+    function handle(m) {
+      if (m.t === 'empty') {
+        finished = true;
+        $('rtitle').textContent = 'Henüz dosya yok';
+        $('rstatus').textContent = 'Gönderen telefonda dosya seçildikten sonra tekrar deneyin.';
+        $('retry').hidden = false;
+      }
+      if (m.t === 'list') {
+        list = m;
+        t0 = performance.now();
+        const n = m.files.length;
+        $('rstatus').textContent = n === 1 ? '1 dosya indiriliyor' : `${n} dosya indiriliyor`;
+        $('rlist').hidden = false;
+        items = m.files.map(f => {
+          const el = document.createElement('div');
+          el.className = 'ritem';
+          el.innerHTML =
+            `<div class="rhead"><span class="rname"></span><span class="rsize">${fmt(f.size)}</span></div>
+             <div class="rstate">Sırada</div><div class="rmedia"></div><div class="actions"></div>`;
+          el.querySelector('.rname').textContent = f.name;
+          $('rlist').appendChild(el);
+          return el;
+        });
+      }
+      if (m.t === 'start') {
+        parts = [];
+        items[m.i].querySelector('.rstate').textContent = 'İndiriliyor';
+      }
+      if (m.t === 'end') {
+        const f = list.files[m.i];
+        const blob = new Blob(parts, { type: safeType(f.type) });
+        parts = [];
+        showReceived(items[m.i], f, blob);
+      }
+      if (m.t === 'done') {
+        finished = true;
+        $('rpct').textContent = '%100';
+        $('rbar').style.width = '100%';
+        $('rtitle').textContent = 'Hazır';
+        $('rstatus').textContent = list.files.length > 1
+          ? 'Tüm dosyalar geldi. Aşağıdan kaydedebilirsiniz.'
+          : 'Dosya geldi. Aşağıdan kaydedebilirsiniz.';
+      }
+    }
+
+    function showReceived(el, f, blob) {
+      const url = URL.createObjectURL(blob);
+      const st = el.querySelector('.rstate');
+      st.textContent = 'İndirildi';
+      st.classList.add('ok');
+      el.querySelector('.rmedia').appendChild(mediaEl(f.type, url, f.name, { controls: true }));
+
+      const acts = el.querySelector('.actions');
+      const a = document.createElement('a');
+      a.className = 'btn';
+      a.href = url;
+      a.download = f.name;
+      a.innerHTML = ICON.down + '<span>İndir</span>';
+      acts.appendChild(a);
+      const sb = shareButton(blob, f.name, f.type, 'btn soft');
+      if (sb) acts.appendChild(sb);
+    }
+  }
+
+  /* =========================================================
+     ORTAK ODA
+     ========================================================= */
+  function initRoom() {
+    $('createBtn').onclick = () => createRoom();
+    $('joinForm').onsubmit = e => { e.preventDefault(); joinRoom($('codeInput').value); };
+    $('codeInput').addEventListener('input', e => {
+      e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    });
+    $('codeChip').onclick = () => toggleTicket();
+    $('hideTicket').onclick = () => toggleTicket(false);
+    $('leaveBtn').onclick = onLeaveClick;
+    $('copyBtn').onclick = () => copyText($('copyBtn'), inviteUrl());
+    $('shareBtn').onclick = () =>
+      navigator.share({ title: 'Ortak galeriye katıl', text: 'Oda kodu: ' + S.code, url: inviteUrl() }).catch(() => {});
+    $('fileInput').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+    labelKeys($('addBtn'), $('fileInput'));
+    enableDrop($('gallery'), addFiles);
+  }
+
+  function inviteUrl() {
+    return location.href.split(/[?#]/)[0] + '?oda=' + S.code;
+  }
+
+  function getName() {
+    let n = $('nameInput').value.trim().slice(0, 20);
+    if (n) { try { localStorage.setItem('galeri-ad', n); } catch (e) {} }
+    else n = 'Misafir ' + (10 + Math.floor(Math.random() * 90));
+    return n;
+  }
+
+  function genCode() {
+    const a = crypto.getRandomValues(new Uint8Array(6));
+    return Array.from(a, x => CODE_CHARS[x % CODE_CHARS.length]).join('');
+  }
+
+  function busy(on, label) {
+    $('createBtn').disabled = on;
+    $('joinBtn').disabled = on;
+    $('createBtn').textContent = on && label === 'create' ? 'Oda kuruluyor…' : 'Oda kur';
+    $('joinBtn').textContent = on && label === 'join' ? 'Bağlanıyor…' : 'Katıl';
+  }
+
+  function homeError(msg) {
+    $('homeMsg').textContent = msg;
+    $('homeMsg').hidden = !msg;
+  }
+
+  function createRoom(attempt = 0) {
+    homeError('');
+    if (attempt === 0) S.name = getName();
+    S.isHost = true;
+    S.code = genCode();
+    busy(true, 'create');
+
+    const peer = new Peer(PEER_PREFIX + S.code, peerOpts());
+    S.peer = peer;
+    peer.on('open', id => {
+      S.myId = id;
+      S.joined = true;
+      S.memberList = [{ id, name: S.name }];
+      enterRoom();
+    });
+    peer.on('connection', onConnection);
+    peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
+    peer.on('error', err => {
+      if (err.type === 'unavailable-id' && attempt < 3) { peer.destroy(); createRoom(attempt + 1); return; }
+      handlePeerError(err);
+    });
+  }
+
+  function joinRoom(raw) {
+    homeError('');
+    const code = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 6) { homeError('Oda kodu 6 karakter olmalı.'); return; }
+    S.name = getName();
+    S.isHost = false;
+    S.code = code;
+    busy(true, 'join');
+
+    const peer = new Peer(peerOpts());
+    S.peer = peer;
+    peer.on('open', id => {
+      S.myId = id;
+      const conn = peer.connect(PEER_PREFIX + code, {
+        serialization: 'json', reliable: true, metadata: { kind: 'room', name: S.name }
+      });
+      S.hostConn = conn;
+      conn.on('data', onHostMsg);
+      conn.on('close', () => { if (S.joined && S.peer === peer) leave('Oda kapandı. Odayı kuran kişi sayfadan ayrıldı.'); });
+      setTimeout(() => {
+        if (!S.joined && S.peer === peer) { leave(); homeError('Odaya bağlanılamadı. Kodu kontrol edip tekrar deneyin.'); }
+      }, 15000);
+    });
+    peer.on('connection', onConnection);
+    peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
+    peer.on('error', handlePeerError);
+  }
+
+  function handlePeerError(err) {
+    if (err.type === 'peer-unavailable') {
+      const m = /peer\s+(\S+)/i.exec(err.message || '');
+      if (!S.joined) { leave(); homeError('Bu kodla açık bir oda bulunamadı.'); return; }
+      failDownloadsFrom(m ? m[1] : null);
+      return;
+    }
+    if (!S.joined) {
+      leave();
+      homeError('Bağlantı kurulamadı (' + err.type + '). İnternet bağlantınızı kontrol edin.');
+      return;
+    }
+    toast('Bağlantı sorunu (' + err.type + ')');
+  }
+
+  let leaveArmed = false;
+  function onLeaveClick() {
+    const risky = S.isHost && S.memberList.length > 1;
+    if (risky && !leaveArmed) {
+      leaveArmed = true;
+      $('leaveBtn').textContent = 'Oda kapanacak, emin misin?';
+      setTimeout(() => { leaveArmed = false; $('leaveBtn').textContent = 'Odadan çık'; }, 3000);
+      return;
+    }
+    leaveArmed = false;
+    if (S.isHost) broadcast({ t: 'closed' });
+    setTimeout(() => leave(), S.isHost ? 150 : 0);
+  }
+
+  function leave(msg) {
+    const peer = S.peer;
+    S.joined = false;
+    S.peer = null;
+    if (peer && !peer.destroyed) peer.destroy();
+    S.urls.forEach(u => URL.revokeObjectURL(u));
+    S.dl.forEach(st => clearTimeout(st.timer));
+    Object.assign(S, {
+      myId: null, isHost: false, hostConn: null, members: new Map(), memberList: [], items: [],
+      myFiles: new Map(), blobs: new Map(), dl: new Map(), urls: new Map(), tiles: new Map()
+    });
+    closeViewer();
+    $('grid').innerHTML = '';
+    showScreen('home');
+    $('leaveBtn').textContent = 'Odadan çık';
+    busy(false);
+    homeError(msg || '');
+    if (location.search) history.replaceState(null, '', location.pathname);
+  }
+
+  function enterRoom() {
+    busy(false);
+    showScreen('room');
+    $('codeText').textContent = S.code;
+    $('codeBig').textContent = S.code;
+    makeQR($('qr'), inviteUrl());
+    $('shareBtn').hidden = !navigator.share;
+    $('ticketFine').textContent = S.isHost
+      ? 'Oda, sen bu sayfayı kapatana kadar açık kalır. Paylaştıkların da sayfa açıkken indirilebilir.'
+      : 'Paylaştıkların, sen bu sayfayı kapatana kadar indirilebilir.';
+    toggleTicket(S.isHost);
+    renderPeople();
+    renderGrid();
+    keepAwake();
+    if (location.search) history.replaceState(null, '', location.pathname);
+  }
+
+  function toggleTicket(show) {
+    const t = $('ticket');
+    if (show === undefined) show = t.hidden;
+    t.hidden = !show;
+    if (show) reveal(t);
+    $('codeChip').setAttribute('aria-expanded', String(show));
+  }
+
+  /* ---------- Bağlantılar ---------- */
+  function onConnection(conn) {
+    const meta = conn.metadata || {};
+    if (meta.kind === 'file') {
+      conn.on('open', () => serveFile(conn, String(meta.id || '')));
+      return;
+    }
+    if (meta.kind === 'room' && S.isHost) {
+      conn.on('open', () => {
+        const name = String(meta.name || 'Misafir').slice(0, 20);
+        S.members.set(conn.peer, { id: conn.peer, name, conn });
+        updateMemberList();
+        conn.send({ t: 'welcome', members: S.memberList, items: S.items });
+        broadcast({ t: 'members', members: S.memberList }, conn.peer);
+        renderPeople();
+        toast(name + ' odaya katıldı');
+      });
+      conn.on('data', m => onMemberMsg(conn.peer, m));
+      conn.on('close', () => memberLeft(conn.peer));
+      conn.on('error', () => memberLeft(conn.peer));
+      return;
+    }
+    conn.close();
+  }
+
+  function updateMemberList() {
+    S.memberList = [{ id: S.myId, name: S.name }]
+      .concat([...S.members.values()].map(m => ({ id: m.id, name: m.name })));
+  }
+
+  function broadcast(msg, exceptId) {
+    S.members.forEach(m => { if (m.id !== exceptId && m.conn.open) m.conn.send(msg); });
+  }
+
+  function cleanItem(raw, owner, ownerName) {
+    if (!raw || typeof raw !== 'object') return null;
+    const thumb = typeof raw.thumb === 'string' && raw.thumb.startsWith('data:image/') && raw.thumb.length < 300000
+      ? raw.thumb : null;
+    return {
+      id: String(raw.id || uid()).slice(0, 40),
+      name: String(raw.name || 'dosya').slice(0, 200),
+      type: safeType(raw.type),
+      size: Math.max(0, Number(raw.size) || 0),
+      dur: Number(raw.dur) || null,
+      thumb, owner: String(owner || ''), ownerName: String(ownerName || '').slice(0, 20)
+    };
+  }
+
+  // Oda sahibi: üyelerden gelen mesajlar
+  function onMemberMsg(from, m) {
+    const mem = S.members.get(from);
+    if (!mem || !m || typeof m !== 'object') return;
+    if (m.t === 'add' && Array.isArray(m.items)) {
+      const items = m.items.map(r => cleanItem(r, from, mem.name)).filter(Boolean);
+      S.items.push(...items);
+      broadcast({ t: 'add', items }, from);
+      renderGrid();
+      announceAdd(items);
+    }
+    if (m.t === 'remove' && Array.isArray(m.ids)) {
+      const ids = S.items.filter(i => i.owner === from && m.ids.includes(i.id)).map(i => i.id);
+      removeItems(ids);
+      broadcast({ t: 'remove', ids }, from);
+    }
+  }
+
+  function memberLeft(id) {
+    const mem = S.members.get(id);
+    if (!mem) return;
+    S.members.delete(id);
+    const ids = S.items.filter(i => i.owner === id).map(i => i.id);
+    removeItems(ids);
+    updateMemberList();
+    broadcast({ t: 'members', members: S.memberList });
+    if (ids.length) broadcast({ t: 'remove', ids });
+    renderPeople();
+    toast(mem.name + ' odadan ayrıldı');
+  }
+
+  // Üye: oda sahibinden gelen mesajlar
+  function onHostMsg(m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'welcome') {
+      S.joined = true;
+      S.memberList = Array.isArray(m.members) ? m.members : [];
+      S.items = (m.items || []).map(r => cleanItem(r, r.owner, r.ownerName)).filter(Boolean);
+      enterRoom();
+      toast('Odaya katıldın');
+    }
+    if (m.t === 'members') {
+      const before = new Map(S.memberList.map(p => [p.id, p.name]));
+      const after = new Map((m.members || []).map(p => [p.id, p.name]));
+      after.forEach((n, id) => { if (!before.has(id)) toast(n + ' odaya katıldı'); });
+      before.forEach((n, id) => { if (!after.has(id)) toast(n + ' odadan ayrıldı'); });
+      S.memberList = m.members || [];
+      renderPeople();
+    }
+    if (m.t === 'add') {
+      const items = (m.items || []).map(r => cleanItem(r, r.owner, r.ownerName)).filter(Boolean);
+      S.items.push(...items);
+      renderGrid();
+      announceAdd(items);
+    }
+    if (m.t === 'remove') removeItems(m.ids || []);
+    if (m.t === 'closed') leave('Oda kapatıldı.');
+  }
+
+  function announceAdd(items) {
+    if (items.length) toast(`${items[0].ownerName} ${countLabel(items)} ekledi`);
+  }
+
+  /* ---------- Dosya ekleme / kaldırma ---------- */
+  async function addFiles(list) {
+    for (const f of [...list]) {
+      if (!S.joined) return;
+      const id = uid();
+      S.myFiles.set(id, f);
+      const t = isMedia(f.type) ? await makeThumb(f) : { thumb: null, dur: null };
+      const item = {
+        id, name: f.name, type: safeType(f.type), size: f.size, dur: t.dur, thumb: t.thumb,
+        owner: S.myId, ownerName: S.name
+      };
+      S.items.push(item);
+      renderGrid();
+      if (S.isHost) broadcast({ t: 'add', items: [item] });
+      else if (S.hostConn && S.hostConn.open) S.hostConn.send({ t: 'add', items: [item] });
+    }
+  }
+
+  function removeMine(id) {
+    S.myFiles.delete(id);
+    removeItems([id]);
+    if (S.isHost) broadcast({ t: 'remove', ids: [id] });
+    else if (S.hostConn && S.hostConn.open) S.hostConn.send({ t: 'remove', ids: [id] });
+  }
+
+  function removeItems(ids) {
+    if (!ids.length) return;
+    S.items = S.items.filter(i => !ids.includes(i.id));
+    ids.forEach(id => {
+      const st = S.dl.get(id);
+      if (st) { S.dl.delete(id); clearTimeout(st.timer); if (st.conn) st.conn.close(); }
+      if (S.viewing === id) closeViewer();
+    });
+    renderGrid();
+  }
+
+  function once(el, ev, ms) {
+    return new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error('timeout')), ms);
+      el.addEventListener(ev, () => { clearTimeout(t); res(); }, { once: true });
+      el.addEventListener('error', () => { clearTimeout(t); rej(new Error('error')); }, { once: true });
+    });
+  }
+
+  // Galeride görünecek küçük önizleme (tam dosya, indirilince gelir)
+  async function makeThumb(file) {
+    const MAX = 360;
+    const url = URL.createObjectURL(file);
+    let dur = null;
+    try {
+      let src, w, h;
+      if (isVideo(file.type)) {
+        const v = document.createElement('video');
+        v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+        await once(v, 'loadeddata', 8000);
+        dur = isFinite(v.duration) ? v.duration : null;
+        v.currentTime = Math.min(0.5, (v.duration || 1) / 3);
+        await once(v, 'seeked', 5000);
+        src = v; w = v.videoWidth; h = v.videoHeight;
+      } else {
+        const img = new Image();
+        img.src = url;
+        await once(img, 'load', 10000);
+        src = img; w = img.naturalWidth; h = img.naturalHeight;
+      }
+      if (!w || !h) throw new Error('size');
+      const s = Math.min(1, MAX / Math.max(w, h));
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * s); c.height = Math.round(h * s);
+      c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+      return { thumb: c.toDataURL('image/jpeg', 0.72), dur };
+    } catch (e) {
+      return { thumb: null, dur };
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  /* ---------- Odada dosya aktarımı ---------- */
+  // Dosya sahibi: isteyen cihaza gönderir
+  async function serveFile(conn, id) {
+    const f = S.myFiles.get(id);
+    if (!f) { conn.send(JSON.stringify({ t: 'missing' })); return; }
+    try {
+      conn.send(JSON.stringify({ t: 'meta', size: f.size }));
+      await streamFile(conn, f);
+      conn.send(JSON.stringify({ t: 'end' }));
+    } catch (e) {}
+  }
+
+  // İndiren: dosyayı sahibinden ister
+  function startDownload(id) {
+    const item = S.items.find(i => i.id === id);
+    if (!item || S.blobs.has(id) || S.dl.has(id) || !S.peer) return;
+    const st = { got: 0, parts: [], owner: item.owner, conn: null, timer: null };
+    S.dl.set(id, st);
+    updateTile(id);
+    updateViewer();
+
+    const conn = S.peer.connect(item.owner, { serialization: 'raw', reliable: true, metadata: { kind: 'file', id } });
+    st.conn = conn;
+    const arm = () => {
+      clearTimeout(st.timer);
+      st.timer = setTimeout(() => dlFail(id, 'Dosya sahibine ulaşılamadı'), 20000);
+    };
+    arm();
+
+    conn.on('data', d => {
+      if (S.dl.get(id) !== st) return;
+      arm();
+      if (typeof d === 'string') {
+        let m; try { m = JSON.parse(d); } catch (e) { return; }
+        if (m.t === 'missing') dlFail(id, 'Bu dosya artık paylaşılmıyor');
+        if (m.t === 'end') {
+          clearTimeout(st.timer);
+          S.blobs.set(id, new Blob(st.parts, { type: item.type }));
+          S.dl.delete(id);
+          conn.close();
+          updateTile(id);
+          updateViewer();
+          saveItem(id);
+        }
+        return;
+      }
+      st.parts.push(d);
+      st.got += byteLen(d);
+      scheduleProgress(id);
+    });
+    conn.on('close', () => { if (S.dl.get(id) === st) dlFail(id, 'Bağlantı koptu, tekrar deneyin'); });
+    conn.on('error', () => { if (S.dl.get(id) === st) dlFail(id, 'İndirme başarısız oldu'); });
+  }
+
+  function dlFail(id, msg) {
+    const st = S.dl.get(id);
+    if (!st) return;
+    clearTimeout(st.timer);
+    S.dl.delete(id);
+    if (st.conn) st.conn.close();
+    updateTile(id);
+    updateViewer();
+    toast(msg);
+  }
+
+  function failDownloadsFrom(peerId) {
+    S.dl.forEach((st, id) => { if (!peerId || st.owner === peerId) dlFail(id, 'Dosya sahibi odadan ayrılmış'); });
+  }
+
+  const pending = new Set();
+  function scheduleProgress(id) {
+    if (pending.has(id)) return;
+    pending.add(id);
+    requestAnimationFrame(() => {
+      pending.delete(id);
+      updateTile(id);
+      if (S.viewing === id) updateViewer();
+    });
+  }
+
+  function fileUrl(id) {
+    if (S.urls.has(id)) return S.urls.get(id);
+    const src = S.myFiles.get(id) || S.blobs.get(id);
+    if (!src) return null;
+    const u = URL.createObjectURL(src);
+    S.urls.set(id, u);
+    return u;
+  }
+
+  function saveItem(id) {
+    const item = S.items.find(i => i.id === id);
+    const url = fileUrl(id);
+    if (!item || !url) return;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = item.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast(item.name + ' indirildi');
+  }
+
+  /* ---------- Kişiler ve galeri ---------- */
+  const AV_COLORS = ['#FFD23F', '#FFFFFF', '#BCC5FB'];
+  function renderPeople() {
+    const list = S.memberList;
+    const box = $('avatars');
+    box.innerHTML = '';
+    list.slice(0, 5).forEach((p, i) => {
+      const d = document.createElement('span');
+      d.className = 'av';
+      d.style.background = AV_COLORS[i % AV_COLORS.length];
+      d.textContent = (p.name || '?').trim().charAt(0).toLocaleUpperCase('tr');
+      d.title = p.id === S.myId ? p.name + ' (sen)' : p.name;
+      box.appendChild(d);
+    });
+    const names = ['Sen'].concat(list.filter(p => p.id !== S.myId).map(p => p.name));
+    let text;
+    if (list.length <= 1) text = 'Odada şimdilik sadece sen varsın';
+    else if (names.length <= 3) text = names.join(', ');
+    else text = names.slice(0, 2).join(', ') + ` ve ${names.length - 2} kişi daha`;
+    $('peopleText').textContent = text;
+  }
+
+  function renderGrid() {
+    const grid = $('grid');
+    const items = S.items.slice().reverse(); // en yeni en başta
+    $('gempty').hidden = items.length > 0;
+    $('gcount').textContent = items.length ? items.length + ' dosya' : '';
+
+    const keep = new Set(items.map(i => i.id));
+    S.tiles.forEach((el, id) => { if (!keep.has(id)) { el.remove(); S.tiles.delete(id); } });
+
+    items.forEach((item, idx) => {
+      let el = S.tiles.get(item.id);
+      if (!el) { el = buildTile(item); S.tiles.set(item.id, el); }
+      if (grid.children[idx] !== el) grid.insertBefore(el, grid.children[idx] || null);
+      updateTile(item.id);
+    });
+  }
+
+  function buildTile(item) {
+    const fig = document.createElement('figure');
+    fig.className = 'tile';
+
+    const thumbBtn = document.createElement('button');
+    thumbBtn.className = 'tthumb';
+    thumbBtn.setAttribute('aria-label', item.name + ' aç');
+    if (item.thumb) {
+      const img = document.createElement('img');
+      img.src = item.thumb;
+      img.alt = '';
+      img.loading = 'lazy';
+      thumbBtn.appendChild(img);
+    } else {
+      thumbBtn.appendChild(fileCard(item.name, false));
+    }
+    if (isVideo(item.type)) {
+      const b = document.createElement('span');
+      b.className = 'badge';
+      b.innerHTML = ICON.play + '<span></span>';
+      b.lastChild.textContent = fmtDur(item.dur) || 'Video';
+      thumbBtn.appendChild(b);
+    }
+    const ov = document.createElement('span');
+    ov.className = 'overlay';
+    ov.hidden = true;
+    ov.innerHTML = '<span class="pct"></span><span class="track"><div></div></span>';
+    thumbBtn.appendChild(ov);
+    thumbBtn.onclick = () => openViewer(item.id);
+
+    const cap = document.createElement('figcaption');
+    const info = document.createElement('div');
+    info.className = 'tinfo';
+    const nm = document.createElement('span');
+    nm.className = 'tname';
+    nm.textContent = item.name;
+    const meta = document.createElement('span');
+    meta.className = 'tmeta';
+    meta.textContent = (item.owner === S.myId ? 'Sen' : item.ownerName) + ', ' + fmt(item.size);
+    info.append(nm, meta);
+
+    const btn = document.createElement('button');
+    btn.className = 'tbtn';
+    btn.onclick = () => {
+      if (item.owner === S.myId) removeMine(item.id);
+      else if (S.blobs.has(item.id)) saveItem(item.id);
+      else startDownload(item.id);
+    };
+    cap.append(info, btn);
+    fig.append(thumbBtn, cap);
+    return fig;
+  }
+
+  function updateTile(id) {
+    const el = S.tiles.get(id);
+    const item = S.items.find(i => i.id === id);
+    if (!el || !item) return;
+    const btn = el.querySelector('.tbtn');
+    const ov = el.querySelector('.overlay');
+    const st = S.dl.get(id);
+
+    if (item.owner === S.myId) {
+      btn.className = 'tbtn mine';
+      btn.innerHTML = ICON.trash;
+      btn.setAttribute('aria-label', item.name + ' galeriden kaldır');
+      btn.disabled = false;
+    } else if (st) {
+      btn.className = 'tbtn';
+      btn.innerHTML = ICON.down;
+      btn.setAttribute('aria-label', 'İndiriliyor');
+      btn.disabled = true;
+    } else if (S.blobs.has(id)) {
+      btn.className = 'tbtn saved';
+      btn.innerHTML = ICON.check;
+      btn.setAttribute('aria-label', item.name + ' tekrar kaydet');
+      btn.disabled = false;
+    } else {
+      btn.className = 'tbtn';
+      btn.innerHTML = ICON.down;
+      btn.setAttribute('aria-label', item.name + ' indir');
+      btn.disabled = false;
+    }
+
+    ov.hidden = !st;
+    if (st) {
+      const frac = item.size ? Math.min(st.got / item.size, 1) : 0;
+      ov.querySelector('.pct').textContent = '%' + Math.floor(frac * 100);
+      ov.querySelector('.track > div').style.width = (frac * 100).toFixed(1) + '%';
+    }
+  }
+
+  /* ---------- Görüntüleyici ---------- */
+  let lastFocus = null;
+  function openViewer(id) {
+    lastFocus = document.activeElement;
+    S.viewing = id;
+    S.viewerMode = null;
+    $('viewer').hidden = false;
+    document.body.style.overflow = 'hidden';
+    document.body.classList.add('viewing');
+    updateViewer();
+    $('vClose').focus();
+  }
+
+  function closeViewer() {
+    if (!S.viewing && $('viewer').hidden) return;
+    const v = $('vMedia').querySelector('video');
+    if (v) v.pause();
+    S.viewing = null;
+    $('viewer').hidden = true;
+    $('vMedia').innerHTML = '';
+    document.body.style.overflow = '';
+    document.body.classList.remove('viewing');
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+
+  function updateViewer() {
+    const id = S.viewing;
+    if (!id) return;
+    const item = S.items.find(i => i.id === id);
+    if (!item) { closeViewer(); return; }
+
+    const full = fileUrl(id);
+    const st = S.dl.get(id);
+    const mode = full ? 'full' : 'preview';
+
+    // Medya yalnız değişince yeniden çizilir (video oynarken bozulmasın)
+    if (S.viewerMode !== mode) {
+      S.viewerMode = mode;
+      const box = $('vMedia');
+      box.innerHTML = '';
+      if (full) {
+        box.appendChild(mediaEl(item.type, full, item.name, { controls: true }));
+      } else if (item.thumb) {
+        const img = document.createElement('img');
+        img.src = item.thumb;
+        img.alt = item.name;
+        img.style.width = 'min(100%, 520px)';
+        box.appendChild(img);
+        const hint = document.createElement('span');
+        hint.className = 'vhint';
+        hint.textContent = 'Önizleme. Tam boyutu için indirin.';
+        box.appendChild(hint);
+      } else {
+        box.appendChild(fileCard(item.name, false));
+      }
+    }
+
+    $('vName').textContent = item.name;
+    const bits = [(item.owner === S.myId ? 'Sen' : item.ownerName) + ' paylaştı', fmt(item.size)];
+    if (isVideo(item.type) && item.dur) bits.push(fmtDur(item.dur));
+    $('vMeta').textContent = bits.join(', ');
+
+    const track = $('vTrack');
+    track.hidden = !st;
+    if (st) track.firstElementChild.style.width = (item.size ? st.got / item.size * 100 : 0).toFixed(1) + '%';
+
+    const acts = $('vActions');
+    acts.innerHTML = '';
+    if (item.owner !== S.myId && !full) {
+      const b = document.createElement('button');
+      b.className = 'btn sun';
+      b.innerHTML = ICON.down + '<span></span>';
+      b.lastChild.textContent = st
+        ? 'İndiriliyor %' + Math.floor(item.size ? st.got / item.size * 100 : 0)
+        : 'İndir (' + fmt(item.size) + ')';
+      b.disabled = !!st;
+      b.onclick = () => startDownload(id);
+      acts.appendChild(b);
+    }
+    if (full) {
+      const b = document.createElement('button');
+      b.className = 'btn sun';
+      b.innerHTML = ICON.down + '<span>Cihaza kaydet</span>';
+      b.onclick = () => saveItem(id);
+      acts.appendChild(b);
+      const sb = shareButton(S.myFiles.get(id) || S.blobs.get(id), item.name, item.type, 'btn line');
+      if (sb) acts.appendChild(sb);
+    }
+    if (item.owner === S.myId) {
+      const r = document.createElement('button');
+      r.className = 'btn line';
+      r.textContent = 'Galeriden kaldır';
+      r.onclick = () => { removeMine(id); closeViewer(); };
+      acts.appendChild(r);
+    }
   }
 </script>
 </body>
