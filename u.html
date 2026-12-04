@@ -95,6 +95,7 @@
   }
   .or::before, .or::after { content: ""; flex: 1; height: 1.5px; background: var(--line); }
   .join { display: flex; gap: 8px; }
+  #roomBlock.first .join { margin-top: 14px; }
   .join .input {
     flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: .22em;
     font-weight: 800; font-size: 20px; text-align: center;
@@ -322,8 +323,8 @@
 
   <!-- ================= GİRİŞ ================= -->
   <section id="home">
-    <h1>Telefondan telefona, QR ile</h1>
-    <p class="lead">Fotoğraf, video ya da herhangi bir dosya. Tek seferlik gönderim için hızlı gönderi, bir grup için ortak odayı kullanın.</p>
+    <h1 id="homeTitle">Telefondan telefona, QR ile</h1>
+    <p id="homeLead" class="lead">Fotoğraf, video ya da herhangi bir dosya. Tek seferlik gönderim için hızlı gönderi, bir grup için ortak odayı kullanın.</p>
 
     <!-- Blok 1: Hızlı gönder -->
     <div id="quickBlock" class="panel block first">
@@ -338,18 +339,18 @@
     </div>
 
     <!-- Blok 2: Ortak oda -->
-    <div class="panel block">
+    <div id="roomBlock" class="panel block">
       <div class="bhead">
         <span class="bicon"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="17" cy="9" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16.5 14.2c2.4.2 4 1.8 4.5 4.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
-        <h2>Ortak oda</h2>
+        <h2 id="roomTitle">Ortak oda</h2>
       </div>
-      <p class="bdesc">Oda kurun ya da kodla katılın. Herkes dosya atar, isteyen istediğini indirir.</p>
+      <p id="roomDesc" class="bdesc">Oda kurun ya da kodla katılın. Herkes dosya atar, isteyen istediğini indirir.</p>
       <label class="field">
         <span>Adın</span>
         <input id="nameInput" class="input" maxlength="20" placeholder="Örn. Ayşe" autocomplete="nickname">
       </label>
       <button id="createBtn" class="btn sun wide big">Oda kur</button>
-      <div class="or">ya da bir odaya katıl</div>
+      <div id="orLine" class="or">ya da bir odaya katıl</div>
       <form id="joinForm" class="join" autocomplete="off">
         <input id="codeInput" class="input" maxlength="6" placeholder="Oda kodu" aria-label="Oda kodu"
                autocapitalize="characters" spellcheck="false">
@@ -675,12 +676,6 @@
     viewing: null, viewerMode: null
   };
 
-  if (typeof Peer === 'undefined' || typeof QRCode === 'undefined') {
-    document.querySelector('main').innerHTML =
-      '<h1>Sayfa yüklenemedi</h1><p class="lead">Gerekli dosyalar indirilemedi. İnternet bağlantınızı kontrol edip sayfayı yenileyin.</p>';
-  } else {
-    init();
-  }
 
   function init() {
     if (location.protocol === 'file:') $('fileWarn').hidden = false;
@@ -704,8 +699,7 @@
     if (params.get('id')) {
       startQuickReceiver(params.get('id'));
     } else if (params.get('oda')) {
-      $('codeInput').value = params.get('oda').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-      joinRoom($('codeInput').value);
+      setInviteMode(params.get('oda').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
     }
   }
 
@@ -994,6 +988,13 @@
     $('codeInput').addEventListener('input', e => {
       e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     });
+    $('nameInput').addEventListener('input', () => homeError(''));
+    $('nameInput').addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if ($('createBtn').hidden || $('codeInput').value.length === 6) joinRoom($('codeInput').value);
+      else createRoom();
+    });
     $('codeChip').onclick = () => toggleTicket();
     $('hideTicket').onclick = () => toggleTicket(false);
     $('leaveBtn').onclick = onLeaveClick;
@@ -1009,11 +1010,44 @@
     return location.href.split(/[?#]/)[0] + '?oda=' + S.code;
   }
 
+  // Ad zorunlu: odadakiler kişiyi bu adla görür
   function getName() {
-    let n = $('nameInput').value.trim().slice(0, 20);
-    if (n) { try { localStorage.setItem('galeri-ad', n); } catch (e) {} }
-    else n = 'Misafir ' + (10 + Math.floor(Math.random() * 90));
+    const n = $('nameInput').value.trim().slice(0, 20);
+    if (!n) {
+      homeError('Önce adını yaz. Odadakiler seni bu adla görecek.');
+      $('nameInput').focus();
+      return null;
+    }
+    try { localStorage.setItem('galeri-ad', n); } catch (e) {}
     return n;
+  }
+
+  // QR / davet linkiyle gelindiğinde: önce ad sorulur, sonra katılınır
+  const HOME_TEXT = {};
+  function setInviteMode(code) {
+    const on = !!code;
+    if (!HOME_TEXT.title) {
+      HOME_TEXT.title = $('homeTitle').textContent;
+      HOME_TEXT.lead = $('homeLead').textContent;
+      HOME_TEXT.rtitle = $('roomTitle').textContent;
+      HOME_TEXT.rdesc = $('roomDesc').textContent;
+    }
+    $('quickBlock').hidden = on;
+    $('createBtn').hidden = on;
+    $('orLine').hidden = on;
+    $('roomBlock').classList.toggle('first', on);
+    $('homeTitle').textContent = on ? 'Odaya davet edildin' : HOME_TEXT.title;
+    $('homeLead').textContent = on
+      ? 'Katıldığında odadaki fotoğraf, video ve dosyaları görüp istediğini indirebilirsin.'
+      : HOME_TEXT.lead;
+    $('roomTitle').textContent = on ? 'Odaya katıl' : HOME_TEXT.rtitle;
+    $('roomDesc').textContent = on
+      ? 'Adını yaz ve Katıl\'a bas. Odadakiler seni bu adla görecek.'
+      : HOME_TEXT.rdesc;
+    if (on) {
+      $('codeInput').value = code;
+      setTimeout(() => { $('nameInput').focus(); $('nameInput').select(); }, 50);
+    }
   }
 
   function genCode() {
@@ -1035,7 +1069,11 @@
 
   function createRoom(attempt = 0) {
     homeError('');
-    if (attempt === 0) S.name = getName();
+    if (attempt === 0) {
+      const n = getName();
+      if (!n) return;
+      S.name = n;
+    }
     S.isHost = true;
     S.code = genCode();
     busy(true, 'create');
@@ -1059,8 +1097,10 @@
   function joinRoom(raw) {
     homeError('');
     const code = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length !== 6) { homeError('Oda kodu 6 karakter olmalı.'); return; }
-    S.name = getName();
+    if (code.length !== 6) { homeError('Oda kodu 6 karakter olmalı.'); $('codeInput').focus(); return; }
+    const n = getName();
+    if (!n) return;
+    S.name = n;
     S.isHost = false;
     S.code = code;
     busy(true, 'join');
@@ -1070,10 +1110,12 @@
     peer.on('open', id => {
       S.myId = id;
       const conn = peer.connect(PEER_PREFIX + code, {
-        serialization: 'json', reliable: true, metadata: { kind: 'room', name: S.name }
+        // 'binary': büyük mesajları (önizlemeler) parçalara bölerek gönderir; 'json' 16 KB'ı geçince hata verir
+        serialization: 'binary', reliable: true, metadata: { kind: 'room', name: S.name }
       });
       S.hostConn = conn;
       conn.on('data', onHostMsg);
+      conn.on('error', err => console.warn('Oda bağlantısında hata:', err && err.type));
       conn.on('close', () => { if (S.joined && S.peer === peer) leave('Oda kapandı. Odayı kuran kişi sayfadan ayrıldı.'); });
       setTimeout(() => {
         if (!S.joined && S.peer === peer) { leave(); homeError('Odaya bağlanılamadı. Kodu kontrol edip tekrar deneyin.'); }
@@ -1135,6 +1177,7 @@
 
   function enterRoom() {
     busy(false);
+    setInviteMode(null);
     showScreen('room');
     $('codeText').textContent = S.code;
     $('codeBig').textContent = S.code;
@@ -1176,8 +1219,9 @@
         toast(name + ' odaya katıldı');
       });
       conn.on('data', m => onMemberMsg(conn.peer, m));
+      // Kişi yalnızca bağlantısı gerçekten kapanınca odadan çıkmış sayılır
       conn.on('close', () => memberLeft(conn.peer));
-      conn.on('error', () => memberLeft(conn.peer));
+      conn.on('error', err => console.warn('Oda bağlantısında hata:', err && err.type));
       return;
     }
     conn.close();
@@ -1338,7 +1382,10 @@
       const s = Math.min(1, MAX / Math.max(w, h));
       const c = document.createElement('canvas');
       c.width = Math.round(w * s); c.height = Math.round(h * s);
-      c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; // saydam PNG'ler siyah görünmesin
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(src, 0, 0, c.width, c.height);
       return { thumb: c.toDataURL('image/jpeg', 0.72), dur };
     } catch (e) {
       return { thumb: null, dur };
@@ -1674,6 +1721,14 @@
       r.onclick = () => { removeMine(id); closeViewer(); };
       acts.appendChild(r);
     }
+  }
+
+  /* ---------- Başlat (tüm tanımlardan sonra) ---------- */
+  if (typeof Peer === 'undefined' || typeof QRCode === 'undefined') {
+    document.querySelector('main').innerHTML =
+      '<h1>Sayfa yüklenemedi</h1><p class="lead">Gerekli dosyalar indirilemedi. İnternet bağlantınızı kontrol edip sayfayı yenileyin.</p>';
+  } else {
+    init();
   }
 </script>
 </body>
