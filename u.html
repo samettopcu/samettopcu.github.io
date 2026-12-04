@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QR ile Resim Paylaş</title>
+<!-- PeerJS: iki cihaz arasında doğrudan (WebRTC) dosya aktarımı -->
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<!-- QR kod üretici -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #f2f4f7; color: #1d2433; padding: 20px;
+  }
+  .card {
+    background: #fff; width: 100%; max-width: 420px;
+    border-radius: 16px; padding: 28px 24px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.08); text-align: center;
+  }
+  h1 { font-size: 22px; margin: 0 0 20px; }
+  .btn {
+    display: inline-block; background: #2563eb; color: #fff;
+    padding: 14px 26px; border-radius: 10px; font-size: 16px;
+    font-weight: 600; cursor: pointer; text-decoration: none; border: none;
+  }
+  .btn:active { transform: scale(.97); }
+  img.preview { max-width: 100%; max-height: 260px; border-radius: 10px; margin-top: 18px; }
+  #qr { display: flex; justify-content: center; margin-top: 20px; }
+  #qr img, #qr canvas { padding: 10px; background: #fff; border: 1px solid #e3e6ec; border-radius: 10px; }
+  .status { margin-top: 16px; font-size: 14px; color: #5b6477; min-height: 20px; }
+  .warn {
+    margin-top: 16px; font-size: 13px; text-align: left;
+    background: #fff7e6; border: 1px solid #f5d38a; color: #7a5400;
+    padding: 10px 12px; border-radius: 8px;
+  }
+  .link { font-size: 12px; word-break: break-all; color: #8a92a6; margin-top: 8px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="card">
+
+  <!-- GÖNDEREN (resmi yükleyen) ekranı -->
+  <div id="sender">
+    <h1>📷 QR ile Resim Paylaş</h1>
+    <label class="btn" for="fileInput">Resim Yükle</label>
+    <input type="file" id="fileInput" accept="image/*" hidden>
+    <div><img id="preview" class="preview" hidden alt="Önizleme"></div>
+    <div id="qr"></div>
+    <div id="link" class="link"></div>
+    <div id="status" class="status"></div>
+    <div id="fileWarn" class="warn" hidden>
+      ⚠️ Bu sayfayı bilgisayarda doğrudan dosya olarak açtınız. Diğer telefon bu adrese ulaşamaz.
+      Sayfayı internette yayınlayın (ör. GitHub Pages veya Netlify Drop) ve oradan açın.
+    </div>
+  </div>
+
+  <!-- ALAN (QR'ı okutan) ekranı -->
+  <div id="receiver" hidden>
+    <h1>📥 Resim Alınıyor</h1>
+    <div id="rstatus" class="status">Gönderen cihaza bağlanılıyor...</div>
+    <div><img id="rimg" class="preview" hidden alt="Gelen resim"></div>
+    <div style="margin-top:18px"><a id="download" class="btn" hidden>Resmi İndir</a></div>
+    <div id="iosHint" class="status" hidden>İndirme çalışmazsa resme basılı tutup "Fotoğraflara Kaydet"i seçin.</div>
+  </div>
+
+</div>
+
+<script>
+  const params   = new URLSearchParams(location.search);
+  const targetId = params.get('id');
+
+  if (targetId) {
+    startReceiver(targetId);
+  } else {
+    startSender();
+  }
+
+  /* ---------------- GÖNDEREN ---------------- */
+  function startSender() {
+    const fileInput = document.getElementById('fileInput');
+    const preview   = document.getElementById('preview');
+    const qrDiv     = document.getElementById('qr');
+    const linkDiv   = document.getElementById('link');
+    const status    = document.getElementById('status');
+
+    let peer = null;
+    let currentFile = null;
+
+    if (location.protocol === 'file:') {
+      document.getElementById('fileWarn').hidden = false;
+    }
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      currentFile = {
+        name: file.name,
+        type: file.type || 'image/jpeg',
+        data: await file.arrayBuffer()
+      };
+
+      preview.src = URL.createObjectURL(file);
+      preview.hidden = false;
+
+      if (!peer) {
+        status.textContent = 'QR kod hazırlanıyor...';
+        createPeer();
+      } else {
+        // Aynı QR geçerli kalır, yeni bağlanan cihaz yeni resmi alır
+        status.textContent = 'Resim güncellendi. Aynı QR kodu okutabilirsiniz.';
+      }
+    });
+
+    function createPeer() {
+      peer = new Peer();
+
+      peer.on('open', id => {
+        const baseUrl = location.href.split(/[?#]/)[0];
+        const shareUrl = baseUrl + '?id=' + encodeURIComponent(id);
+
+        qrDiv.innerHTML = '';
+        new QRCode(qrDiv, {
+          text: shareUrl,
+          width: 230,
+          height: 230,
+          correctLevel: QRCode.CorrectLevel.M
+        });
+        linkDiv.textContent = shareUrl;
+        status.textContent = 'Diğer telefonla QR kodu okutun. Bu sayfayı açık tutun.';
+      });
+
+      peer.on('connection', conn => {
+        conn.on('open', () => {
+          if (!currentFile) return;
+          status.textContent = 'Bir cihaz bağlandı, resim gönderiliyor...';
+          conn.send(currentFile);
+          setTimeout(() => { status.textContent = 'Resim gönderildi ✓ (başka cihazlar da okutabilir)'; }, 800);
+        });
+      });
+
+      peer.on('disconnected', () => peer.reconnect());
+      peer.on('error', err => {
+        status.textContent = 'Hata: ' + err.type + '. Sayfayı yenileyip tekrar deneyin.';
+      });
+    }
+  }
+
+  /* ---------------- ALAN ---------------- */
+  function startReceiver(id) {
+    document.getElementById('sender').hidden = true;
+    document.getElementById('receiver').hidden = false;
+
+    const rstatus  = document.getElementById('rstatus');
+    const rimg     = document.getElementById('rimg');
+    const download = document.getElementById('download');
+    let received = false;
+
+    const peer = new Peer();
+
+    peer.on('open', () => {
+      const conn = peer.connect(id, { reliable: true });
+
+      conn.on('open', () => { rstatus.textContent = 'Bağlandı, resim indiriliyor...'; });
+
+      conn.on('data', msg => {
+        received = true;
+        const blob = new Blob([msg.data], { type: msg.type });
+        const url  = URL.createObjectURL(blob);
+
+        rimg.src = url;
+        rimg.hidden = false;
+        download.href = url;
+        download.download = msg.name || 'resim.jpg';
+        download.hidden = false;
+        document.getElementById('iosHint').hidden = !/iPhone|iPad|iPod/i.test(navigator.userAgent);
+        rstatus.textContent = 'Resim alındı ✓';
+      });
+    });
+
+    peer.on('error', err => {
+      if (err.type === 'peer-unavailable') {
+        rstatus.textContent = 'Gönderen sayfa kapalı. Resmi yükleyen telefonda sayfa açık olmalı.';
+      } else {
+        rstatus.textContent = 'Hata: ' + err.type;
+      }
+    });
+
+    setTimeout(() => {
+      if (!received) rstatus.textContent += ' (Uzun sürüyorsa gönderen sayfanın açık olduğundan emin olun.)';
+    }, 15000);
+  }
+</script>
+</body>
+</html>
