@@ -770,7 +770,7 @@
 
   // Sürüm: odadaki herkesin sayfası aynı sürüm olmalı. Eski sürümler bu odaları hiç bulamaz.
   const APP_VERSION = window.__APP_VERSION_TEST || '3';   // bağlantı sürümü (3 ile uyumlu)
-  const UI_VERSION = '3.2';                                // ekranda görünen sürüm
+  const UI_VERSION = '3.3';                                // ekranda görünen sürüm
   const PEER_PREFIX = 'ortakgaleri-oda-v3-';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // karışan harfler (0/O, 1/I) yok
   const CHUNK_MAX = 64 * 1024;
@@ -854,6 +854,8 @@
     }
     if (/^Pixel/i.test(m)) return { short: 'Pixel', label: 'Google ' + m };
     if (/^(Redmi|POCO|Mi\b|Xiaomi)/i.test(m)) return { short: 'Xiaomi', label: /^Xiaomi/i.test(m) ? m : 'Xiaomi ' + m };
+    // Yeni Xiaomi/Redmi/POCO modelleri sayı koduyla gelir (ör. 2201117TG, 23049PCD8G, M2101K6G)
+    if (/^(\d{5}[A-Z0-9]{2,6}|M2\d{3}[A-Z0-9]{2,4})$/.test(m)) return { short: 'Xiaomi', label: 'Xiaomi / Redmi / POCO' };
     if (/^CPH\d/i.test(m)) return { short: 'OPPO', label: 'OPPO / OnePlus' };
     if (/^RMX\d/i.test(m)) return { short: 'realme', label: 'realme' };
     if (/^V\d{4}/.test(m) || /^vivo/i.test(m)) return { short: 'vivo', label: 'vivo' };
@@ -1675,7 +1677,7 @@
       if (S.peer !== peer) return;
       S.myId = id;
       S.joined = true;
-      S.memberList = [{ id, name: S.name }];
+      S.memberList = [{ id, name: S.name, dev: MY_DEV }];
       enterRoom();
       if (fixedCode) toast('Oda yeniden açıldı. Önceki dosyalarını yeniden eklemen gerekiyor.');
       else setTimeout(() => confetti($('codeBig'), 40), 650);
