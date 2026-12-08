@@ -357,7 +357,7 @@
 
   /* ---------- Bildirim ---------- */
   .toast {
-    position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); z-index: 60;
+    position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); z-index: 90;
     transform: translate(-50%, -16px); opacity: 0; pointer-events: none;
     background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 999px;
     font-size: 14px; font-weight: 500; max-width: calc(100vw - 32px); text-align: center;
@@ -469,6 +469,30 @@
   .launch { position: fixed; z-index: 80; pointer-events: none; width: 64px; height: 40px; filter: drop-shadow(0 10px 10px rgba(6,12,64,.35)); }
   .confetti { position: fixed; inset: 0; z-index: 80; pointer-events: none; overflow: hidden; }
   .confetti i { position: absolute; display: block; }
+
+  /* ---------- Destek formu ---------- */
+  .foot-links { display: flex; align-items: center; gap: 18px; }
+  .sheet-wrap {
+    position: fixed; inset: 0; z-index: 65; display: grid; place-items: end center; overflow-y: auto;
+    padding: max(16px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+    background: rgba(8, 14, 52, .62); animation: fadein .2s ease-out;
+  }
+  @media (min-width: 600px) { .sheet-wrap { place-items: center; } }
+  .modal { width: min(520px, 100%); animation: sheetin .4s cubic-bezier(.2, 1, .4, 1); }
+  @keyframes sheetin { from { transform: translateY(40px); opacity: 0; } }
+  .sup-desc { margin: 4px 0 16px; color: var(--soft-ink); font-size: 15px; }
+  .modal .field + .field { margin-top: 14px; }
+  .input.area { height: auto; min-height: 130px; padding: 12px 16px; line-height: 1.45; resize: vertical; font-family: inherit; }
+  .field-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 5px; font-size: 13px; color: var(--soft-ink); }
+  .field-foot .bad { color: #C2302A; font-weight: 500; }
+  .input.invalid { border-color: #E0413A; box-shadow: 0 0 0 3px rgba(224, 65, 58, .15); }
+  .check { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0 4px; font-size: 14px; color: var(--soft-ink); cursor: pointer; }
+  .check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--blue); flex: none; }
+  #supSend { margin-top: 16px; }
+  .sup-done { text-align: center; padding: 30px 22px 24px; }
+  .sup-done .done-mark { margin: 0 auto 14px; display: block; }
+  .sup-done h3 { margin: 0 0 6px; font-size: 24px; font-weight: 800; }
+  .sup-done p { margin: 0 auto 20px; max-width: 32ch; color: var(--soft-ink); }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -649,7 +673,10 @@
 
   <footer class="foot">
     <span id="verLabel"></span>
-    <button id="logBtn" class="linkbtn" hidden></button>
+    <span class="foot-links">
+      <button id="logBtn" class="linkbtn" hidden></button>
+      <button id="supportBtn" class="linkbtn">Destek</button>
+    </span>
   </footer>
   <div id="logPanel" class="panel logpanel" hidden>
     <h3>Sorun kaydı</h3>
@@ -679,6 +706,46 @@
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<!-- Destek formu (mesaj Web3Forms ile site sahibinin e-postasına gider; adres sitede yazmaz) -->
+<div id="support" class="sheet-wrap" role="dialog" aria-modal="true" aria-labelledby="supTitle" hidden>
+  <form id="supForm" class="panel modal" novalidate>
+    <div class="pp-head">
+      <h3 id="supTitle">Destek</h3>
+      <button type="button" id="supClose" class="pp-close" aria-label="Kapat">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <p class="sup-desc">Bir sorun mu yaşadın ya da önerin mi var? Yaz, mesajın doğrudan site sahibine gider. Yanıt e-posta adresine gelir.</p>
+    <label class="field">
+      <span>E-posta adresin</span>
+      <input id="supEmail" class="input" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="ornek@gmail.com" required>
+    </label>
+    <div class="field-foot"><span id="supEmailErr" class="bad"></span></div>
+    <label class="field">
+      <span>Başlık</span>
+      <input id="supSubject" class="input" maxlength="100" placeholder="Örn. Video karşı telefona gitmiyor" required>
+    </label>
+    <div class="field-foot"><span id="supSubjectErr" class="bad"></span></div>
+    <label class="field">
+      <span>Açıklama</span>
+      <textarea id="supMsg" class="input area" rows="5" maxlength="3000" placeholder="Ne oldu, ne yaparken oldu? Ne kadar ayrıntı, o kadar hızlı çözüm." required></textarea>
+    </label>
+    <div class="field-foot"><span id="supMsgErr" class="bad"></span><span id="supCount">0 / 3000</span></div>
+    <label class="check">
+      <input type="checkbox" id="supLog" checked>
+      <span>Cihaz bilgisini ve sorun kaydını da ekle (sorunun nedenini bulmayı kolaylaştırır)</span>
+    </label>
+    <p id="supErr" class="err" role="alert" hidden></p>
+    <button id="supSend" class="btn sun wide big" type="submit">Gönder</button>
+  </form>
+  <div id="supDone" class="panel modal sup-done" hidden>
+    <div id="supMark"></div>
+    <h3>Mesajın gönderildi</h3>
+    <p id="supDoneText">Yanıt e-posta adresine gelecek.</p>
+    <button type="button" id="supDoneClose" class="btn wide">Tamam</button>
+  </div>
+</div>
 
 <!-- Oda kurulurken / odaya bağlanırken yükleme ekranı -->
 <div id="busy" class="busy" role="status" aria-live="polite" hidden>
@@ -770,7 +837,12 @@
 
   // Sürüm: odadaki herkesin sayfası aynı sürüm olmalı. Eski sürümler bu odaları hiç bulamaz.
   const APP_VERSION = window.__APP_VERSION_TEST || '3';   // bağlantı sürümü (3 ile uyumlu)
-  const UI_VERSION = '3.3';                                // ekranda görünen sürüm
+  const UI_VERSION = '3.4';                                // ekranda görünen sürüm
+
+  // ===== DESTEK FORMU AYARI =====
+  // web3forms.com adresinden kendi e-postanla aldığın erişim anahtarını (access key) aşağıya yapıştır.
+  // Bu anahtar herkese açık olabilir; e-posta adresini göstermez, mesajları senin adresine yönlendirir.
+  const SUPPORT_KEY = window.__SUPPORT_KEY_TEST || 'BURAYA_WEB3FORMS_ANAHTARINI_YAPISTIR';
   const PEER_PREFIX = 'ortakgaleri-oda-v3-';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // karışan harfler (0/O, 1/I) yok
   const CHUNK_MAX = 64 * 1024;
@@ -1142,6 +1214,7 @@
       if (S.joined && S.isHost) { updateMemberList(); broadcast({ t: 'members', members: S.memberList }); renderPeople(); }
     });
     $('peopleBtn').onclick = () => togglePeople();
+    initSupport();
     $('ppClose').onclick = () => togglePeople(false);
     $('busyCancel').onclick = () => leave();
     $('logBtn').onclick = () => { $('logText').textContent = LOG.join('\n'); $('logPanel').hidden = false; };
@@ -1154,7 +1227,11 @@
     };
 
     $('vClose').onclick = closeViewer;
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.viewing) closeViewer(); });
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (!$('support').hidden) closeSupport();
+      else if (S.viewing) closeViewer();
+    });
     window.addEventListener('beforeunload', e => {
       const busyRoom = S.joined && (S.isHost || S.myFiles.size);
       const busyQuick = Q.peer && Q.files.length;
@@ -2675,6 +2752,125 @@
       r.textContent = 'Galeriden kaldır';
       r.onclick = () => { removeMine(id); closeViewer(); };
       acts.appendChild(r);
+    }
+  }
+
+
+  /* =========================================================
+     DESTEK FORMU
+     ========================================================= */
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  let supLastSent = 0, supFocus = null;
+
+  function initSupport() {
+    $('supportBtn').onclick = openSupport;
+    $('supClose').onclick = closeSupport;
+    $('supDoneClose').onclick = closeSupport;
+    $('support').addEventListener('click', e => { if (e.target === $('support')) closeSupport(); });
+    $('supMsg').addEventListener('input', () => { $('supCount').textContent = $('supMsg').value.length + ' / 3000'; });
+    ['supEmail', 'supSubject', 'supMsg'].forEach(id => $(id).addEventListener('input', () => {
+      $(id).classList.remove('invalid');
+      $(id + 'Err').textContent = '';
+      $('supErr').hidden = true;
+    }));
+    $('supForm').addEventListener('submit', e => { e.preventDefault(); sendSupport(); });
+  }
+
+  function openSupport() {
+    supFocus = document.activeElement;
+    $('supForm').hidden = false;
+    $('supDone').hidden = true;
+    $('support').hidden = false;
+    document.body.style.overflow = 'hidden';
+    try { if (!$('supEmail').value) $('supEmail').value = localStorage.getItem('galeri-eposta') || ''; } catch (e) {}
+    setTimeout(() => ($('supEmail').value ? $('supSubject') : $('supEmail')).focus(), 60);
+  }
+
+  function closeSupport() {
+    $('support').hidden = true;
+    document.body.style.overflow = '';
+    if (supFocus && supFocus.focus) supFocus.focus();
+  }
+
+  function supInvalid(id, msg) {
+    $(id).classList.add('invalid');
+    $(id + 'Err').textContent = msg;
+    return false;
+  }
+
+  async function sendSupport() {
+    const email = $('supEmail').value.trim();
+    const subject = $('supSubject').value.trim();
+    const msg = $('supMsg').value.trim();
+    let ok = true;
+    if (!EMAIL_RE.test(email)) ok = supInvalid('supEmail', 'Geçerli bir e-posta adresi yaz. Yanıt bu adrese gelecek.');
+    if (subject.length < 3) ok = supInvalid('supSubject', 'Kısa bir başlık yaz (en az 3 karakter).') && ok;
+    if (msg.length < 10) ok = supInvalid('supMsg', 'Sorunu biraz anlat (en az 10 karakter).') && ok;
+    if (!ok) { $('supForm').querySelector('.invalid').focus(); return; }
+
+    const err = $('supErr');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(SUPPORT_KEY)) {
+      err.textContent = 'Destek formu henüz ayarlanmamış, mesaj gönderilemedi. Site sahibi Web3Forms anahtarını eklemeli.';
+      err.hidden = false;
+      return;
+    }
+    const wait = Math.ceil((supLastSent + 60000 - Date.now()) / 1000);
+    if (wait > 0) {
+      err.textContent = `Az önce bir mesaj gönderdin. Yeni mesaj için ${wait} saniye bekle.`;
+      err.hidden = false;
+      return;
+    }
+
+    const body = {
+      access_key: SUPPORT_KEY,
+      subject: 'Destek: ' + subject,
+      from_name: 'QR Paylaş destek formu',
+      email,                                  // yanıtla adresi bu olur
+      'Başlık': subject,
+      'Açıklama': msg,
+      'Sürüm': UI_VERSION,
+      'Sayfa': location.href.split(/[?#]/)[0]
+    };
+    if ($('supLog').checked) {
+      body['Cihaz'] = devText(MY_DEV);
+      body['Tarayıcı bilgisi'] = navigator.userAgent;
+      body['Sorun kaydı'] = LOG.length ? LOG.join('\n') : '(kayıt yok)';
+    }
+
+    const btn = $('supSend');
+    btn.disabled = true;
+    btn.textContent = 'Gönderiliyor…';
+    err.hidden = true;
+    try {
+      const res = await fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(body)
+      });
+      let json = {};
+      try { json = await res.json(); } catch (e) {}
+      if (!res.ok || json.success === false) throw new Error(json.message || ('HTTP ' + res.status));
+
+      supLastSent = Date.now();
+      try { localStorage.setItem('galeri-eposta', email); } catch (e) {}
+      launchPlane(btn);
+      $('supSubject').value = '';
+      $('supMsg').value = '';
+      $('supCount').textContent = '0 / 3000';
+      $('supForm').hidden = true;
+      $('supDone').hidden = false;
+      $('supDoneText').textContent = 'Teşekkürler! Yanıt ' + email + ' adresine gelecek.';
+      $('supMark').innerHTML = '';
+      $('supMark').appendChild(doneMark());
+      setTimeout(() => confetti($('supMark'), 36), 250);
+      $('supDoneClose').focus();
+    } catch (e) {
+      logErr('Destek formu', e);
+      err.textContent = 'Mesaj gönderilemedi (' + (e.message || 'bağlantı hatası') + '). İnternet bağlantını kontrol edip tekrar dene.';
+      err.hidden = false;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Gönder';
     }
   }
 
